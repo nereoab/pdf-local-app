@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 import { TOOLS_ROUTES } from '@/lib/routes-config';
 
 export interface ConverterSeoSectionProps {
@@ -49,6 +50,7 @@ export default function ConverterSeoSection({
   faqsEn,
 }: ConverterSeoSectionProps) {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
 
@@ -81,13 +83,6 @@ export default function ConverterSeoSection({
       '@type': 'Offer',
       price: '0',
       priceCurrency: 'USD',
-    },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '1428',
-      bestRating: '5',
-      worstRating: '1',
     },
     description,
     featureList: features.map((f) => f.title).join(', '),
@@ -153,24 +148,28 @@ export default function ConverterSeoSection({
 
   return (
     <section className="w-full mt-24 mb-16 font-mono text-white flex flex-col items-center">
-      {/* JSON-LD Scripts */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
-      />
-      {faqSchema && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-        />
+      {/* JSON-LD Scripts (solo en página de herramienta; las soluciones ya inyectan sus propios esquemas) */}
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+          />
+          {faqSchema && (
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+            />
+          )}
+        </>
       )}
 
       <div className="w-full max-w-5xl space-y-16">
@@ -300,8 +299,8 @@ export default function ConverterSeoSection({
           </div>
         </div>
 
-        {/* Soluciones Long-Tail Contextuales */}
-        <RelatedLongTailSolutions toolKey={toolKey} />
+        {/* Soluciones Long-Tail Contextuales (omitido dentro de una ruta de solución) */}
+        {!isSolution && <RelatedLongTailSolutions toolKey={toolKey} />}
       </div>
     </section>
   );

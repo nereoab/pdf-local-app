@@ -482,12 +482,12 @@ export default function PdfFoliador() {
                 ? '002 / FOLIADO Y NUMERACIÓN EMPRESARIAL'
                 : '002 / ENTERPRISE PAGE NUMBERING & FOLIOS'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Hash className="w-6 h-6 text-white flex-shrink-0" />
               {isEs
                 ? 'NUMERACIÓN O FOLIADO DE PÁGINAS DE DOCUMENTOS PDF'
                 : 'NUMBERING OR FOLIOS OF PDF PAGES'}
-            </h1>
+            </h2>
           </div>
         </div>
 

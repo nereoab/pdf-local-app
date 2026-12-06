@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  Loader2,
   ShieldCheck,
   Zap,
   ChevronDown,
@@ -23,26 +22,19 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfSplitter = dynamic(() => import('@/components/PdfSplitter'), {
   ssr: false,
   loading: () => (
-    <div className="w-full flex flex-col items-center">
-      <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-          ORGANIZACIÓN Y EXTRACCIÓN DE PÁGINAS PDF
-        </span>
-        <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-          <span>DIVIDIR ARCHIVOS PDF (EXTRAER Y SEPARAR PÁGINAS)</span>
-        </h1>
-      </div>
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">
-          Cargando motor de corte y división de documentos PDF...
-        </p>
-      </div>
-    </div>
+    <ToolLoadingFallback
+      codeEs="ORGANIZACIÓN Y EXTRACCIÓN DE PÁGINAS PDF"
+      codeEn="PDF PAGE SPLITTING & EXTRACTION"
+      titleEs="DIVIDIR ARCHIVOS PDF (EXTRAER Y SEPARAR PÁGINAS)"
+      titleEn="SPLIT PDF FILES (EXTRACT & SEPARATE PAGES)"
+      loadingEs="Cargando motor de corte y división de documentos PDF..."
+      loadingEn="Loading PDF splitting & page extraction engine..."
+    />
   ),
 });
 
@@ -50,6 +42,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function DividirPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -155,13 +148,6 @@ export default function DividirPdfPage() {
       : 'Separate, cut, and split PDF documents into 25 MB chunks for email attachment or court filing, by custom ranges, even/odd, or fixed chunks fast, free, and 100% locally.',
     softwareVersion: '5.0',
     screenshot: `${SITE_URL}/og-dividir-pdf.png`,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '1980',
-      bestRating: '5',
-      worstRating: '1',
-    },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -260,22 +246,26 @@ export default function DividirPdfPage() {
   return (
     <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
       {/* JSON-LD Structured Data for Search Engines */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToStructuredData) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToStructuredData) }}
+          />
+        </>
+      )}
 
       <div className="w-full max-w-7xl">
         {/* COMPONENTE PRINCIPAL DE DIVISIÓN */}
@@ -848,7 +838,7 @@ export default function DividirPdfPage() {
         </section>
 
         {/* ── SOLUCIONES LONG-TAIL Y CASOS DE USO VINCULADOS ── */}
-        <RelatedLongTailSolutions toolKey="dividir" />
+        {!isSolution && <RelatedLongTailSolutions toolKey="dividir" />}
       </div>
     </main>
   );

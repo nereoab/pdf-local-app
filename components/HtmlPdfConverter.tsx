@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import {
   Loader2,
@@ -1236,7 +1237,7 @@ ${p.html}
                 ? '005 / CONVERSIÓN DE PÁGINAS HTML Y PDF (CONVERSOR DUAL 2 EN 1)'
                 : '005 / HTML & PDF WEB CONVERSION (2-IN-1 DUAL CONVERTER)'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Code className="w-6 h-6 text-white flex-shrink-0" />
               {mode === 'html-to-pdf'
                 ? isEs
@@ -1245,7 +1246,7 @@ ${p.html}
                 : isEs
                   ? 'CONVERTIR PDF A HTML5 (CONVERSOR DUAL 2 EN 1)'
                   : 'CONVERT PDF TO HTML5 (2-IN-1 DUAL CONVERTER)'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

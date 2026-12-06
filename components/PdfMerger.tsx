@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument } from 'pdf-lib';
 import {
   Merge,
@@ -715,14 +716,14 @@ export default function PdfMerger() {
                 ? '002 / ORGANIZACIÓN Y FUSIÓN DE ARCHIVOS PDF'
                 : '002 / PDF ORGANIZATION & FUSION'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Merge className="w-6 h-6 text-white flex-shrink-0" />
               <span>
                 {isEs
                   ? 'UNIR ARCHIVOS PDF (COMBINAR Y FUSIONAR DOCUMENTOS)'
                   : 'MERGE PDF FILES (COMBINE AND JOIN DOCUMENTS)'}
               </span>
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

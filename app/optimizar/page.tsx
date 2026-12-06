@@ -37,7 +37,6 @@ function OptimizarContent() {
 
   const { lang } = useLanguage();
   const isEs = lang === 'es';
-  const isPt = lang === 'pt';
 
   const optimizationTools = [
     {
@@ -122,29 +121,21 @@ function OptimizarContent() {
             '@graph': [
               {
                 '@type': 'CollectionPage',
-                '@id': `${SITE_URL}${isPt ? '/pt/otimizar' : isEs ? '/optimizar' : '/en/optimize'}#webpage`,
-                url: `${SITE_URL}${isPt ? '/pt/otimizar' : isEs ? '/optimizar' : '/en/optimize'}`,
-                name: isPt
-                  ? 'Otimizar PDF Grátis Online — Comprimir, Proteger, Reparar | PDFBlack'
-                  : isEs
-                    ? 'Optimizar PDF Gratis Online — Comprimir, Proteger, Reparar | PDFBlack'
-                    : 'Optimize PDF Online Free — Compress, Protect, Repair | PDFBlack',
-                description: isPt
-                  ? 'Otimize seus arquivos PDF localmente: comprima o tamanho sem perda visual, criptografe com senha AES-256, desbloqueie permissões, repare documentos corrompidos e tarje dados confidenciais.'
-                  : isEs
-                    ? 'Optimiza tus archivos PDF localmente: comprime el tamaño sin pérdida visual, cifra con contraseña AES-256, desbloquea permisos, repara documentos corruptos y censura datos confidenciales.'
-                    : 'Optimize your PDF files locally: compress size without visual loss, encrypt with AES-256 password, unlock permissions, repair corrupted documents, and redact sensitive data.',
+                '@id': `${SITE_URL}${isEs ? '/optimizar' : '/en/optimize'}#webpage`,
+                url: `${SITE_URL}${isEs ? '/optimizar' : '/en/optimize'}`,
+                name: isEs
+                  ? 'Optimizar PDF Gratis Online — Comprimir, Proteger, Reparar | PDFBlack'
+                  : 'Optimize PDF Online Free — Compress, Protect, Repair | PDFBlack',
+                description: isEs
+                  ? 'Optimiza tus archivos PDF localmente: comprime el tamaño sin pérdida visual, cifra con contraseña AES-256, desbloquea permisos, repara documentos corruptos y censura datos confidenciales.'
+                  : 'Optimize your PDF files locally: compress size without visual loss, encrypt with AES-256 password, unlock permissions, repair corrupted documents, and redact sensitive data.',
                 isPartOf: {
                   '@type': 'WebSite',
                   '@id': `${SITE_URL}/#website`,
                 },
                 mainEntity: {
                   '@type': 'ItemList',
-                  name: isPt
-                    ? 'Ferramentas de Otimização PDF'
-                    : isEs
-                      ? 'Herramientas de Optimización PDF'
-                      : 'PDF Optimization Tools',
+                  name: isEs ? 'Herramientas de Optimización PDF' : 'PDF Optimization Tools',
                   numberOfItems: optimizationTools.length,
                   itemListElement: optimizationTools.map((t, idx) => ({
                     '@type': 'ListItem',
@@ -161,14 +152,14 @@ function OptimizarContent() {
                   {
                     '@type': 'ListItem',
                     position: 1,
-                    name: isPt ? 'Início' : isEs ? 'Inicio' : 'Home',
-                    item: isPt ? `${SITE_URL}/pt` : isEs ? SITE_URL : `${SITE_URL}/en`,
+                    name: isEs ? 'Inicio' : 'Home',
+                    item: isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`,
                   },
                   {
                     '@type': 'ListItem',
                     position: 2,
-                    name: isPt ? 'Otimizar PDF' : isEs ? 'Optimizar PDF' : 'Optimize PDF',
-                    item: `${SITE_URL}${isPt ? '/pt/otimizar' : isEs ? '/optimizar' : '/en/optimize'}`,
+                    name: isEs ? 'Optimizar PDF' : 'Optimize PDF',
+                    item: `${SITE_URL}${isEs ? '/optimizar' : '/en/optimize'}`,
                   },
                 ],
               },

@@ -64,7 +64,6 @@ export const metadata: Metadata = {
     languages: {
       es: `${SITE_URL}/es`,
       en: `${SITE_URL}/en`,
-      pt: `${SITE_URL}/pt`,
       'x-default': `${SITE_URL}/en`,
     },
   },
@@ -138,46 +137,12 @@ const globalJsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
     {
-      '@type': 'WebSite',
-      '@id': `${SITE_URL}/#website`,
-      url: SITE_URL,
-      name: 'PDFBlack',
-      description:
-        'Herramientas PDF Gratuitas, Privadas y 100% Locales en tu navegador sin servidores.',
-      publisher: {
-        '@id': `${SITE_URL}/#organization`,
-      },
-      inLanguage: ['es', 'en'],
-    },
-    {
-      '@type': ['WebApplication', 'SoftwareApplication'],
-      '@id': `${SITE_URL}/#webapp`,
-      name: 'PDFBlack — Herramientas PDF Gratuitas, Privadas y Locales',
-      url: SITE_URL,
-      applicationCategory: 'UtilitiesApplication, BusinessApplication',
-      operatingSystem: 'All (Windows, macOS, Linux, Android, iOS)',
-      browserRequirements: 'Requires JavaScript. Requires HTML5 Canvas, WebAssembly & Web Workers.',
-      description:
-        'Edita, organiza, convierte, firma, aplica OCR y optimiza archivos PDF 100% gratis y sin registro. Procesamiento local en memoria RAM sin servidores.',
-      softwareVersion: '5.0',
-      screenshot: `${SITE_URL}/og-image.png`,
-      featureList: [
-        'OCR PDF con IA Local (Tesseract v5 y PaddleOCR ONNX)',
-        'Unir y Dividir PDF sin límites de tamaño',
-        'Comprimir PDF reduciendo tamaño sin pérdida visual',
-        'Firma Digital PKCS#12 y Firma Gráfica con sellos',
-        'Desbloquear y Proteger PDF con cifrado AES-256',
-        'Conversión fiel a Word, Excel, PowerPoint y JPG',
-        'Censura irreversible de datos confidenciales y sanitización de metadatos',
-      ],
-    },
-    {
       '@type': 'Organization',
       '@id': `${SITE_URL}/#organization`,
       name: 'PDFBlack',
       url: SITE_URL,
       logo: `${SITE_URL}/icon-192.png`,
-      sameAs: [],
+      sameAs: ['https://github.com/nereoab/pdf-local-app'],
     },
   ],
 };

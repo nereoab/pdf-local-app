@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  Loader2,
   ShieldCheck,
   Zap,
   ChevronDown,
@@ -22,26 +21,19 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/context/LanguageContext';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfMerger = dynamic(() => import('@/components/PdfMerger'), {
   ssr: false,
   loading: () => (
-    <div className="w-full flex flex-col items-center">
-      <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-          ORGANIZACIÓN Y FUSIÓN DE ARCHIVOS PDF
-        </span>
-        <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-          <span>UNIR ARCHIVOS PDF (COMBINAR Y FUSIONAR DOCUMENTOS)</span>
-        </h1>
-      </div>
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">
-          Cargando motor de consolidación y fusión de documentos PDF...
-        </p>
-      </div>
-    </div>
+    <ToolLoadingFallback
+      codeEs="ORGANIZACIÓN Y FUSIÓN DE ARCHIVOS PDF"
+      codeEn="PDF ORGANIZATION & MERGING"
+      titleEs="UNIR ARCHIVOS PDF (COMBINAR Y FUSIONAR DOCUMENTOS)"
+      titleEn="MERGE PDF FILES (COMBINE AND JOIN DOCUMENTS)"
+      loadingEs="Cargando motor de consolidación y fusión de documentos PDF..."
+      loadingEn="Loading PDF merging & document consolidation engine..."
+    />
   ),
 });
 
@@ -49,6 +41,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function UnirPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -170,13 +163,6 @@ export default function UnirPdfPage() {
       : 'Merge PDF files larger than 100 MB, 300 MB or 500 MB with zero file size limits and no paywalls. 100% private in-browser local processing, interactive Acrobat bookmarks, and zero server uploads.',
     softwareVersion: '5.0',
     screenshot: `${SITE_URL}/og-unir-pdf.png`,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '2150',
-      bestRating: '5',
-      worstRating: '1',
-    },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -274,22 +260,26 @@ export default function UnirPdfPage() {
   return (
     <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
       {/* JSON-LD Structured Data for Search Engines */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToStructuredData) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqStructuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbStructuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToStructuredData) }}
+          />
+        </>
+      )}
 
       <div className="w-full max-w-7xl">
         {/* COMPONENTE PRINCIPAL DE UNIÓN */}
@@ -992,7 +982,7 @@ export default function UnirPdfPage() {
         </section>
 
         {/* Soluciones Long-Tail Relacionadas */}
-        <RelatedLongTailSolutions toolKey="unir" />
+        {!isSolution && <RelatedLongTailSolutions toolKey="unir" />}
       </div>
     </main>
   );

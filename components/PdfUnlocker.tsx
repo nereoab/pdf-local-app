@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
@@ -688,14 +689,14 @@ export default function PdfUnlocker() {
                   : '004 / PDF UNLOCKING & RESTRICTION REMOVAL'}
               </span>
             </div>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Unlock className="w-6 h-6 text-white flex-shrink-0" />
               <span>
                 {isEs
                   ? 'DESBLOQUEAR PDF Y QUITAR RESTRICCIONES'
                   : 'UNLOCK PDF AND REMOVE RESTRICTIONS'}
               </span>
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

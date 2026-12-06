@@ -753,12 +753,12 @@ export default function PdfEditor() {
                 ? '001 / EDICIÓN NATIVA DE TEXTO E IMÁGENES'
                 : '001 / NATIVE TEXT & IMAGE EDITING'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Type className="w-6 h-6 text-white flex-shrink-0" />
               {isEs
                 ? 'EDITAR TEXTO E IMÁGENES DE DOCUMENTOS PDF'
                 : 'EDIT TEXT & IMAGES OF PDF DOCUMENTS'}
-            </h1>
+            </h2>
           </div>
         </div>
 

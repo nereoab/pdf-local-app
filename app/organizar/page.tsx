@@ -204,7 +204,6 @@ function OrganizarContent() {
 
   const { lang } = useLanguage();
   const isEs = lang === 'es';
-  const isPt = lang === 'pt';
 
   const organizingTools = [
     {
@@ -294,29 +293,21 @@ function OrganizarContent() {
             '@graph': [
               {
                 '@type': 'CollectionPage',
-                '@id': `${SITE_URL}${isPt ? '/pt/organizar' : isEs ? '/organizar' : '/en/organize'}#webpage`,
-                url: `${SITE_URL}${isPt ? '/pt/organizar' : isEs ? '/organizar' : '/en/organize'}`,
-                name: isPt
-                  ? 'Organizar PDF Grátis Online — Juntar, Dividir, Girar, Excluir | PDFBlack'
-                  : isEs
-                    ? 'Organizar PDF Gratis Online — Unir, Dividir, Rotar, Eliminar | PDFBlack'
-                    : 'Organize PDF Online Free — Merge, Split, Rotate, Delete | PDFBlack',
-                description: isPt
-                  ? 'Organize e gerencie páginas de arquivos PDF: junte múltiplos documentos, extraia páginas, exclua folhas desnecessárias, reordene e gire páginas 100% no seu navegador.'
-                  : isEs
-                    ? 'Organiza y gestiona páginas de archivos PDF: une múltiples documentos, extrae páginas, elimina hojas innecesarias, reordena y rota páginas 100% en tu navegador.'
-                    : 'Organize and manage PDF file pages: merge multiple documents, extract pages, delete unwanted sheets, reorder and rotate pages 100% inside your browser.',
+                '@id': `${SITE_URL}${isEs ? '/organizar' : '/en/organize'}#webpage`,
+                url: `${SITE_URL}${isEs ? '/organizar' : '/en/organize'}`,
+                name: isEs
+                  ? 'Organizar PDF Gratis Online — Unir, Dividir, Rotar, Eliminar | PDFBlack'
+                  : 'Organize PDF Online Free — Merge, Split, Rotate, Delete | PDFBlack',
+                description: isEs
+                  ? 'Organiza y gestiona páginas de archivos PDF: une múltiples documentos, extrae páginas, elimina hojas innecesarias, reordena y rota páginas 100% en tu navegador.'
+                  : 'Organize and manage PDF file pages: merge multiple documents, extract pages, delete unwanted sheets, reorder and rotate pages 100% inside your browser.',
                 isPartOf: {
                   '@type': 'WebSite',
                   '@id': `${SITE_URL}/#website`,
                 },
                 mainEntity: {
                   '@type': 'ItemList',
-                  name: isPt
-                    ? 'Ferramentas para Organizar PDF'
-                    : isEs
-                      ? 'Herramientas para Organizar PDF'
-                      : 'PDF Organizing Tools',
+                  name: isEs ? 'Herramientas para Organizar PDF' : 'PDF Organizing Tools',
                   numberOfItems: organizingTools.length,
                   itemListElement: organizingTools.map((t, idx) => ({
                     '@type': 'ListItem',
@@ -333,14 +324,14 @@ function OrganizarContent() {
                   {
                     '@type': 'ListItem',
                     position: 1,
-                    name: isPt ? 'Início' : isEs ? 'Inicio' : 'Home',
-                    item: isPt ? `${SITE_URL}/pt` : isEs ? SITE_URL : `${SITE_URL}/en`,
+                    name: isEs ? 'Inicio' : 'Home',
+                    item: isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`,
                   },
                   {
                     '@type': 'ListItem',
                     position: 2,
-                    name: isPt ? 'Organizar PDF' : isEs ? 'Organizar PDF' : 'Organize PDF',
-                    item: `${SITE_URL}${isPt ? '/pt/organizar' : isEs ? '/organizar' : '/en/organize'}`,
+                    name: isEs ? 'Organizar PDF' : 'Organize PDF',
+                    item: `${SITE_URL}${isEs ? '/organizar' : '/en/organize'}`,
                   },
                 ],
               },

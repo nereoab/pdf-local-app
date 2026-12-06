@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   RotateCw,
   RotateCcw,
@@ -677,10 +678,10 @@ export default function PdfRotator() {
                 ? '005 / ROTACIÓN Y ORIENTACIÓN DE DOCUMENTOS PDF'
                 : '005 / PDF ROTATION & ORIENTATION'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <RotateCw className="w-6 h-6 text-white flex-shrink-0" />
               {isEs ? 'ROTAR O CAMBIAR ORIENTACIÓN DE PÁGINAS PDF' : 'ROTATE PDF PAGES'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

@@ -1,17 +1,20 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { Loader2 } from 'lucide-react';
 import ConverterSeoSection from '@/components/ConverterSeoSection';
+import { ToolLoadingFallback } from '@/components/ToolSeoHelpers';
 import { CONVERTER_SEO_DATA } from '@/lib/converter-seo-data';
 
 const WordPdfConverter = dynamic(() => import('@/components/WordPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading Word ↔ PDF Converter..."
-      code="001 / MICROSOFT WORD & PDF DOCUMENT CONVERSION"
-      title="CONVERT PDF TO WORD / WORD TO PDF"
+    <ToolLoadingFallback
+      codeEs="001 / CONVERSIÓN DE DOCUMENTOS MICROSOFT WORD Y PDF"
+      codeEn="001 / MICROSOFT WORD & PDF DOCUMENT CONVERSION"
+      titleEs="CONVERTIR PDF A WORD / WORD A PDF"
+      titleEn="CONVERT PDF TO WORD / WORD TO PDF"
+      loadingEs="Cargando conversor Word ↔ PDF..."
+      loadingEn="Loading Word ↔ PDF Converter..."
     />
   ),
 });
@@ -19,10 +22,13 @@ const WordPdfConverter = dynamic(() => import('@/components/WordPdfConverter'), 
 const ExcelPdfConverter = dynamic(() => import('@/components/ExcelPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading Excel ↔ PDF Converter..."
-      code="002 / MICROSOFT EXCEL & PDF SPREADSHEET CONVERSION"
-      title="CONVERT PDF TO EXCEL / EXCEL TO PDF"
+    <ToolLoadingFallback
+      codeEs="002 / CONVERSIÓN DE HOJAS DE CÁLCULO EXCEL Y PDF"
+      codeEn="002 / MICROSOFT EXCEL & PDF SPREADSHEET CONVERSION"
+      titleEs="CONVERTIR PDF A EXCEL / EXCEL A PDF"
+      titleEn="CONVERT PDF TO EXCEL / EXCEL TO PDF"
+      loadingEs="Cargando conversor Excel ↔ PDF..."
+      loadingEn="Loading Excel ↔ PDF Converter..."
     />
   ),
 });
@@ -30,10 +36,13 @@ const ExcelPdfConverter = dynamic(() => import('@/components/ExcelPdfConverter')
 const PowerPointPdfConverter = dynamic(() => import('@/components/PowerPointPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading PowerPoint ↔ PDF Converter..."
-      code="003 / POWERPOINT & PDF PRESENTATION CONVERSION"
-      title="CONVERT PDF TO POWERPOINT / POWERPOINT TO PDF"
+    <ToolLoadingFallback
+      codeEs="003 / CONVERSIÓN DE PRESENTACIONES POWERPOINT Y PDF"
+      codeEn="003 / POWERPOINT & PDF PRESENTATION CONVERSION"
+      titleEs="CONVERTIR PDF A POWERPOINT / POWERPOINT A PDF"
+      titleEn="CONVERT PDF TO POWERPOINT / POWERPOINT TO PDF"
+      loadingEs="Cargando conversor PowerPoint ↔ PDF..."
+      loadingEn="Loading PowerPoint ↔ PDF Converter..."
     />
   ),
 });
@@ -41,10 +50,13 @@ const PowerPointPdfConverter = dynamic(() => import('@/components/PowerPointPdfC
 const JpgPdfConverter = dynamic(() => import('@/components/JpgPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading JPG ↔ PDF Converter..."
-      code="007 / JPG & PDF IMAGE CONVERSION"
-      title="CONVERT PDF TO JPG / JPG TO PDF"
+    <ToolLoadingFallback
+      codeEs="007 / CONVERSIÓN DE IMÁGENES JPG Y PDF"
+      codeEn="007 / JPG & PDF IMAGE CONVERSION"
+      titleEs="CONVERTIR PDF A JPG / JPG A PDF"
+      titleEn="CONVERT PDF TO JPG / JPG TO PDF"
+      loadingEs="Cargando conversor JPG ↔ PDF..."
+      loadingEn="Loading JPG ↔ PDF Converter..."
     />
   ),
 });
@@ -52,10 +64,13 @@ const JpgPdfConverter = dynamic(() => import('@/components/JpgPdfConverter'), {
 const HtmlPdfConverter = dynamic(() => import('@/components/HtmlPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading HTML ↔ PDF Converter..."
-      code="005 / HTML & PDF WEB CONVERSION"
-      title="CONVERT HTML TO PDF / PDF TO HTML"
+    <ToolLoadingFallback
+      codeEs="005 / CONVERSIÓN WEB HTML Y PDF"
+      codeEn="005 / HTML & PDF WEB CONVERSION"
+      titleEs="CONVERTIR HTML A PDF / PDF A HTML"
+      titleEn="CONVERT HTML TO PDF / PDF TO HTML"
+      loadingEs="Cargando conversor HTML ↔ PDF..."
+      loadingEn="Loading HTML ↔ PDF Converter..."
     />
   ),
 });
@@ -63,10 +78,13 @@ const HtmlPdfConverter = dynamic(() => import('@/components/HtmlPdfConverter'), 
 const TextPdfConverter = dynamic(() => import('@/components/TextPdfConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading Text ↔ PDF Converter..."
-      code="004 / PLAIN TEXT EXTRACTION & CONVERSION"
-      title="CONVERT PDF TO TEXT / TEXT TO PDF"
+    <ToolLoadingFallback
+      codeEs="004 / EXTRACCIÓN Y CONVERSIÓN DE TEXTO PLANO"
+      codeEn="004 / PLAIN TEXT EXTRACTION & CONVERSION"
+      titleEs="CONVERTIR PDF A TEXTO / TEXTO A PDF"
+      titleEn="CONVERT PDF TO TEXT / TEXT TO PDF"
+      loadingEs="Cargando conversor Texto ↔ PDF..."
+      loadingEn="Loading Text ↔ PDF Converter..."
     />
   ),
 });
@@ -74,36 +92,16 @@ const TextPdfConverter = dynamic(() => import('@/components/TextPdfConverter'), 
 const PdfBlackWhiteConverter = dynamic(() => import('@/components/PdfBlackWhiteConverter'), {
   ssr: false,
   loading: () => (
-    <LoadingSpinner
-      text="Loading Black & White PDF Converter..."
-      code="006 / BLACK & WHITE DOCUMENT CONVERSION"
-      title="CONVERT PDF TO BLACK & WHITE / GRAYSCALE"
+    <ToolLoadingFallback
+      codeEs="006 / CONVERSIÓN A BLANCO Y NEGRO Y ESCALA DE GRISES"
+      codeEn="006 / BLACK & WHITE DOCUMENT CONVERSION"
+      titleEs="CONVERTIR PDF A BLANCO Y NEGRO / ESCALA DE GRISES"
+      titleEn="CONVERT PDF TO BLACK & WHITE / GRAYSCALE"
+      loadingEs="Cargando conversor a Blanco y Negro..."
+      loadingEn="Loading Black & White PDF Converter..."
     />
   ),
 });
-
-function LoadingSpinner({ text, code, title }: { text: string; code?: string; title?: string }) {
-  return (
-    <div className="w-full flex flex-col items-center">
-      {title && (
-        <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-          {code && (
-            <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-              {code}
-            </span>
-          )}
-          <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-            <span>{title}</span>
-          </h1>
-        </div>
-      )}
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">{text}</p>
-      </div>
-    </div>
-  );
-}
 
 export default function ConverterToolClient({ toolKey }: { toolKey: string }) {
   const seoData = CONVERTER_SEO_DATA[toolKey];

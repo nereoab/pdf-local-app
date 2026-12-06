@@ -6,7 +6,7 @@ import { LONG_TAIL_SOLUTIONS_EN } from '@/lib/long-tail-registry';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export const metadata: Metadata = {
-  title: 'Specialized PDF Solutions and Workflows',
+  title: 'Specialized PDF Solutions & Workflows',
   description:
     'Complete index of specialized PDF workflows for court filings, admissions, government portals, and compliance. 100% in-browser RAM security.',
   alternates: {
@@ -14,8 +14,6 @@ export const metadata: Metadata = {
     languages: {
       en: `${SITE_URL}/en/solutions`,
       es: `${SITE_URL}/soluciones`,
-      pt: `${SITE_URL}/pt/solutions`,
-      fr: `${SITE_URL}/fr/solutions`,
       'x-default': `${SITE_URL}/en/solutions`,
     },
   },

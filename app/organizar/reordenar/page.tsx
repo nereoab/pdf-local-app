@@ -20,6 +20,7 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfOrganizer = dynamic(() => import('@/components/PdfOrganizer'), {
   ssr: false,
@@ -37,6 +38,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function ReordenarPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -134,13 +136,6 @@ export default function ReordenarPdfPage() {
       : 'Enterprise-grade tool to organize PDF documents: combine multiple files, reorder pages via drag-and-drop, rotate, duplicate, delete, and interleave duplex scans. 100% in-browser RAM, unlimited and free.',
     softwareVersion: '5.0',
     screenshot: `${SITE_URL}/og-organizar-pdf.png`,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '2480',
-      bestRating: '5',
-      worstRating: '1',
-    },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -240,30 +235,36 @@ export default function ReordenarPdfPage() {
   return (
     <>
       {/* SCHEMAS ESTRUCTURADOS JSON-LD PARA SEO TÉCNICO */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+          />
+        </>
+      )}
 
       <main className="w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
         {/* H1 SEMÁNTICO PARA INDEXACIÓN EN MOTORES DE BÚSQUEDA */}
-        <h1 className="sr-only">
-          {isEs
-            ? 'Organizar PDF Gratis Online — Ordenar, Unir, Rotar y Eliminar Páginas'
-            : 'Organize PDF Free Online — Sort, Merge, Rotate & Delete Pages'}
-        </h1>
+        {!isSolution && (
+          <h1 className="sr-only">
+            {isEs
+              ? 'Organizar PDF Gratis Online — Ordenar, Unir, Rotar y Eliminar Páginas'
+              : 'Organize PDF Free Online — Sort, Merge, Rotate & Delete Pages'}
+          </h1>
+        )}
 
         {/* COMPONENTE INTERACTIVO PRINCIPAL CON ERGONOMÍA VERTICAL */}
         <div className="w-full max-w-7xl">
@@ -681,7 +682,7 @@ export default function ReordenarPdfPage() {
               })}
             </div>
           </section>
-          <RelatedLongTailSolutions toolKey="reordenar" />
+          {!isSolution && <RelatedLongTailSolutions toolKey="reordenar" />}
         </div>
       </main>
     </>

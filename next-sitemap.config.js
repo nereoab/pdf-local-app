@@ -1,6 +1,3 @@
-const ptSolutionData = require('./lib/long-tail/pt-solutions-routes.json');
-const frSolutionData = require('./lib/long-tail/fr-solutions-routes.json');
-
 /** @type {import('next-sitemap').IConfig} */
 module.exports = {
   siteUrl: process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com',
@@ -13,8 +10,15 @@ module.exports = {
     ],
   },
   exclude: [
+    '/',
     '/api/*',
     '/admin/*',
+    '/share',
+    '/share/*',
+    '/pt',
+    '/pt/*',
+    '/fr',
+    '/fr/*',
     '/icon.png',
     '/icon-192.png',
     '/favicon.ico',
@@ -84,7 +88,7 @@ module.exports = {
       '/en/contact',
       '/en/legal-notice',
       '/en/dpa',
-      // English Long-tail Solutions
+      '/en/solutions',
       '/en/solutions/compress-pdf-to-200kb',
       '/en/solutions/compress-pdf-to-1mb',
       '/en/solutions/compress-pdf-to-100kb',
@@ -148,86 +152,8 @@ module.exports = {
       '/en/industries/government',
     ];
 
-    const ptSolutionData = require('./lib/long-tail/pt-solutions-routes.json');
-
-    const ptRoutes = [
-      '/pt',
-      '/pt/organizar',
-      '/pt/otimizar',
-      '/pt/editar',
-      '/pt/converter',
-      '/pt/juntar-pdf',
-      '/pt/dividir-pdf',
-      '/pt/excluir-paginas-pdf',
-      '/pt/organizar-paginas-pdf',
-      '/pt/girar-pdf',
-      '/pt/recortar-pdf',
-      '/pt/comprimir-pdf',
-      '/pt/reparar-pdf',
-      '/pt/proteger-pdf',
-      '/pt/desbloquear-pdf',
-      '/pt/ocultar-texto-pdf',
-      '/pt/comparar-pdf',
-      '/pt/editar-pdf',
-      '/pt/numerar-paginas-pdf',
-      '/pt/marca-dagua-pdf',
-      '/pt/remover-marca-dagua-pdf',
-      '/pt/assinar-pdf',
-      '/pt/ocr-pdf',
-      '/pt/pdf-para-word',
-      '/pt/word-para-pdf',
-      '/pt/pdf-para-excel',
-      '/pt/excel-para-pdf',
-      '/pt/pdf-para-powerpoint',
-      '/pt/powerpoint-para-pdf',
-      '/pt/pdf-para-jpg',
-      '/pt/jpg-para-pdf',
-      '/pt/pdf-para-html',
-      '/pt/html-para-pdf',
-      '/pt/pdf-para-txt',
-      '/pt/txt-para-pdf',
-      '/pt/pdf-preto-e-branco',
-      ...ptSolutionData.routes,
-    ];
-
-    const frRoutes = [
-      '/fr',
-      '/fr/fusionner-pdf',
-      '/fr/diviser-pdf',
-      '/fr/supprimer-pages-pdf',
-      '/fr/organiser-pages-pdf',
-      '/fr/pivoter-pdf',
-      '/fr/recadrer-pdf',
-      '/fr/compresser-pdf',
-      '/fr/reparer-pdf',
-      '/fr/proteger-pdf',
-      '/fr/deverrouiller-pdf',
-      '/fr/caviarder-pdf',
-      '/fr/comparer-pdf',
-      '/fr/editer-pdf',
-      '/fr/numeroter-pages-pdf',
-      '/fr/ajouter-filigrane-pdf',
-      '/fr/supprimer-filigrane-pdf',
-      '/fr/signer-pdf',
-      '/fr/ocr-pdf',
-      '/fr/convertir-pdf-en-word',
-      '/fr/convertir-word-en-pdf',
-      '/fr/convertir-pdf-en-excel',
-      '/fr/convertir-excel-en-pdf',
-      '/fr/convertir-pdf-en-powerpoint',
-      '/fr/convertir-powerpoint-en-pdf',
-      '/fr/convertir-pdf-en-jpg',
-      '/fr/convertir-jpg-en-pdf',
-      '/fr/convertir-pdf-en-html',
-      '/fr/convertir-html-en-pdf',
-      '/fr/extraire-texte-pdf',
-      '/fr/convertir-txt-en-pdf',
-      '/fr/convertir-pdf-en-noir-et-blanc',
-      ...frSolutionData.routes,
-    ];
-
     const results = [];
-    for (const r of [...enRoutes, ...ptRoutes, ...frRoutes]) {
+    for (const r of ['/es', '/soluciones', ...enRoutes]) {
       results.push(await config.transform(config, r));
     }
     return results;
@@ -235,7 +161,8 @@ module.exports = {
 
   transform: async (config, path) => {
     const ROUTE_PAIRS = {
-      '/': '/en',
+      '/es': '/en',
+      '/soluciones': '/en/solutions',
       '/organizar': '/en/organize',
       '/optimizar': '/en/optimize',
       '/editar': '/en/edit',
@@ -365,110 +292,23 @@ module.exports = {
       '/industrias/gobierno': '/en/industries/government',
     };
 
-    const ROUTE_PAIRS_PT = {
-      '/': '/pt',
-      '/organizar': '/pt/organizar',
-      '/optimizar': '/pt/otimizar',
-      '/editar': '/pt/editar',
-      '/convertir': '/pt/converter',
-      '/organizar/unir': '/pt/juntar-pdf',
-      '/organizar/dividir': '/pt/dividir-pdf',
-      '/organizar/eliminar': '/pt/excluir-paginas-pdf',
-      '/organizar/reordenar': '/pt/organizar-paginas-pdf',
-      '/organizar/rotar': '/pt/girar-pdf',
-      '/organizar/recortar': '/pt/recortar-pdf',
-      '/optimizar/comprimir': '/pt/comprimir-pdf',
-      '/optimizar/reparar': '/pt/reparar-pdf',
-      '/optimizar/proteger': '/pt/proteger-pdf',
-      '/optimizar/desbloquear': '/pt/desbloquear-pdf',
-      '/optimizar/censurar': '/pt/ocultar-texto-pdf',
-      '/optimizar/comparar': '/pt/comparar-pdf',
-      '/editar/texto': '/pt/editar-pdf',
-      '/editar/foliar': '/pt/numerar-paginas-pdf',
-      '/editar/marca-agua': '/pt/marca-dagua-pdf',
-      '/editar/quitar-marca-agua': '/pt/remover-marca-dagua-pdf',
-      '/editar/firmar': '/pt/assinar-pdf',
-      '/editar/ocr': '/pt/ocr-pdf',
-      '/convertir/pdf-word': '/pt/pdf-para-word',
-      '/convertir/word-pdf': '/pt/word-para-pdf',
-      '/convertir/pdf-excel': '/pt/pdf-para-excel',
-      '/convertir/excel-pdf': '/pt/excel-para-pdf',
-      '/convertir/pdf-powerpoint': '/pt/pdf-para-powerpoint',
-      '/convertir/powerpoint-pdf': '/pt/powerpoint-para-pdf',
-      '/convertir/pdf-jpg': '/pt/pdf-para-jpg',
-      '/convertir/jpg-pdf': '/pt/jpg-para-pdf',
-      '/convertir/pdf-html': '/pt/pdf-para-html',
-      '/convertir/html-pdf': '/pt/html-para-pdf',
-      '/convertir/pdf-texto': '/pt/pdf-para-txt',
-      '/convertir/texto-pdf': '/pt/txt-para-pdf',
-      '/convertir/pdf-blanco-negro': '/pt/pdf-preto-e-branco',
-      ...ptSolutionData.pairs,
-    };
-
-    const ROUTE_PAIRS_FR = {
-      '/': '/fr',
-      '/organizar/unir': '/fr/fusionner-pdf',
-      '/organizar/dividir': '/fr/diviser-pdf',
-      '/organizar/eliminar': '/fr/supprimer-pages-pdf',
-      '/organizar/reordenar': '/fr/organiser-pages-pdf',
-      '/organizar/rotar': '/fr/pivoter-pdf',
-      '/organizar/recortar': '/fr/recadrer-pdf',
-      '/optimizar/comprimir': '/fr/compresser-pdf',
-      '/optimizar/reparar': '/fr/reparer-pdf',
-      '/optimizar/proteger': '/fr/proteger-pdf',
-      '/optimizar/desbloquear': '/fr/deverrouiller-pdf',
-      '/optimizar/censurar': '/fr/caviarder-pdf',
-      '/optimizar/comparar': '/fr/comparer-pdf',
-      '/editar/texto': '/fr/editer-pdf',
-      '/editar/foliar': '/fr/numeroter-pages-pdf',
-      '/editar/marca-agua': '/fr/ajouter-filigrane-pdf',
-      '/editar/quitar-marca-agua': '/fr/supprimer-filigrane-pdf',
-      '/editar/firmar': '/fr/signer-pdf',
-      '/editar/ocr': '/fr/ocr-pdf',
-      '/convertir/pdf-word': '/fr/convertir-pdf-en-word',
-      '/convertir/word-pdf': '/fr/convertir-word-en-pdf',
-      '/convertir/pdf-excel': '/fr/convertir-pdf-en-excel',
-      '/convertir/excel-pdf': '/fr/convertir-excel-en-pdf',
-      '/convertir/pdf-powerpoint': '/fr/convertir-pdf-en-powerpoint',
-      '/convertir/powerpoint-pdf': '/fr/convertir-powerpoint-en-pdf',
-      '/convertir/pdf-jpg': '/fr/convertir-pdf-en-jpg',
-      '/convertir/jpg-pdf': '/fr/convertir-jpg-en-pdf',
-      '/convertir/pdf-html': '/fr/convertir-pdf-en-html',
-      '/convertir/html-pdf': '/fr/convertir-html-en-pdf',
-      '/convertir/pdf-texto': '/fr/extraire-texte-pdf',
-      '/convertir/texto-pdf': '/fr/convertir-txt-en-pdf',
-      '/convertir/pdf-blanco-negro': '/fr/convertir-pdf-en-noir-et-blanc',
-      ...frSolutionData.pairs,
-    };
-
     const INVERTED_PAIRS = Object.fromEntries(
       Object.entries(ROUTE_PAIRS).map(([es, en]) => [en, es]),
-    );
-
-    const INVERTED_PAIRS_PT = Object.fromEntries(
-      Object.entries(ROUTE_PAIRS_PT).map(([es, pt]) => [pt, es]),
-    );
-
-    const INVERTED_PAIRS_FR = Object.fromEntries(
-      Object.entries(ROUTE_PAIRS_FR).map(([es, fr]) => [fr, es]),
     );
 
     let priority = config.priority;
     let changefreq = config.changefreq;
 
-    if (path === '/' || path === '/en' || path === '/pt' || path === '/fr') {
+    if (path === '/es' || path === '/en') {
       priority = 1.0;
       changefreq = 'daily';
     } else if (
-      path.startsWith('/fr/solutions/') ||
-      path.startsWith('/pt/solutions/') ||
+      path === '/soluciones' ||
+      path === '/en/solutions' ||
       path.startsWith('/soluciones/') ||
       path.startsWith('/en/solutions/')
     ) {
       priority = 0.85;
-      changefreq = 'weekly';
-    } else if (path.startsWith('/pt/') || path.startsWith('/fr/')) {
-      priority = 0.9;
       changefreq = 'weekly';
     } else if (
       path.startsWith('/comparar/') ||
@@ -534,59 +374,20 @@ module.exports = {
     }
 
     const isEn = path.startsWith('/en');
-    const isPt = path.startsWith('/pt');
-    const isFr = path.startsWith('/fr');
-    let esPath = path;
-    let enPath = null;
-    let ptPath = null;
-    let frPath = null;
-
-    if (isEn) {
-      esPath = INVERTED_PAIRS[path] || '/';
-      enPath = path;
-      ptPath = ROUTE_PAIRS_PT[esPath] || null;
-      frPath = ROUTE_PAIRS_FR[esPath] || null;
-    } else if (isPt) {
-      esPath = INVERTED_PAIRS_PT[path] || '/';
-      enPath = ROUTE_PAIRS[esPath] || null;
-      ptPath = path;
-      frPath = ROUTE_PAIRS_FR[esPath] || null;
-    } else if (isFr) {
-      esPath = INVERTED_PAIRS_FR[path] || '/';
-      enPath = ROUTE_PAIRS[esPath] || null;
-      ptPath = ROUTE_PAIRS_PT[esPath] || null;
-      frPath = path;
-    } else {
-      esPath = path;
-      enPath = ROUTE_PAIRS[path] || null;
-      ptPath = ROUTE_PAIRS_PT[path] || null;
-      frPath = ROUTE_PAIRS_FR[path] || null;
-    }
+    const esPath = isEn ? INVERTED_PAIRS[path] || '/es' : path;
+    const enPath = isEn ? path : ROUTE_PAIRS[path] || null;
+    const xDefaultPath =
+      esPath === '/es' ? '/en' : esPath === '/soluciones' ? '/en/solutions' : esPath;
 
     const alternateRefs = [
       { href: `${config.siteUrl}${esPath}`, hreflang: 'es', hrefIsAbsolute: true },
-      { href: `${config.siteUrl}${esPath}`, hreflang: 'x-default', hrefIsAbsolute: true },
+      { href: `${config.siteUrl}${xDefaultPath}`, hreflang: 'x-default', hrefIsAbsolute: true },
     ];
 
     if (enPath) {
       alternateRefs.push({
         href: `${config.siteUrl}${enPath}`,
         hreflang: 'en',
-        hrefIsAbsolute: true,
-      });
-    }
-
-    if (ptPath) {
-      alternateRefs.push(
-        { href: `${config.siteUrl}${ptPath}`, hreflang: 'pt-BR', hrefIsAbsolute: true },
-        { href: `${config.siteUrl}${ptPath}`, hreflang: 'pt', hrefIsAbsolute: true },
-      );
-    }
-
-    if (frPath) {
-      alternateRefs.push({
-        href: `${config.siteUrl}${frPath}`,
-        hreflang: 'fr',
         hrefIsAbsolute: true,
       });
     }

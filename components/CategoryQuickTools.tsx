@@ -17,43 +17,29 @@ export default function CategoryQuickTools({
 }: CategoryQuickToolsProps) {
   const { lang } = useLanguage();
   const isEs = lang === 'es';
-  const isPt = lang === 'pt';
-  const isFr = lang === 'fr';
 
   const quickTools = [
     {
       id: 'unir',
-      name: isFr ? 'Fusionner PDF' : isPt ? 'Juntar PDF' : isEs ? 'Unir PDF' : 'Merge PDF',
+      name: isEs ? 'Unir PDF' : 'Merge PDF',
       path: '/organizar/unir',
       icon: Merge,
     },
     {
       id: 'dividir',
-      name: isFr ? 'Diviser PDF' : isPt ? 'Dividir PDF' : isEs ? 'Dividir PDF' : 'Split PDF',
+      name: isEs ? 'Dividir PDF' : 'Split PDF',
       path: '/organizar/dividir',
       icon: Scissors,
     },
     {
       id: 'comprimir',
-      name: isFr
-        ? 'Compresser PDF'
-        : isPt
-          ? 'Comprimir PDF'
-          : isEs
-            ? 'Comprimir PDF'
-            : 'Compress PDF',
+      name: isEs ? 'Comprimir PDF' : 'Compress PDF',
       path: '/optimizar/comprimir',
       icon: Sliders,
     },
     {
       id: 'convertir',
-      name: isFr
-        ? 'Convertir PDF'
-        : isPt
-          ? 'Converter PDF'
-          : isEs
-            ? 'Convertir PDF'
-            : 'Convert PDF',
+      name: isEs ? 'Convertir PDF' : 'Convert PDF',
       path: '/convertir',
       icon: ArrowRightLeft,
     },

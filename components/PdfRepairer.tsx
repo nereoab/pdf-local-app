@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   ArrowLeft,
@@ -872,14 +873,14 @@ export default function PdfRepairer() {
             <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
               004 / REPARACIÓN Y RESTAURACIÓN DE ARCHIVOS PDF
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Activity className="w-6 h-6 text-white flex-shrink-0" />
               <span>
                 {isEs
                   ? 'REPARAR Y RESTAURAR DOCUMENTOS PDF DAÑADOS'
                   : 'REPAIR AND RESTORE DAMAGED PDF DOCUMENTS'}
               </span>
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

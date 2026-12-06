@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import {
@@ -1157,7 +1158,7 @@ export default function WordPdfConverter({ defaultMode = 'word-to-pdf' }: WordPd
                 ? '001 / CONVERSIÓN DE DOCUMENTOS WORD Y PDF'
                 : '001 / WORD & PDF DOCUMENT CONVERSION'}
             </span>
-            <h1 className="text-base sm:text-lg md:text-xl font-extrabold text-white tracking-tight flex items-center gap-2 font-sans uppercase">
+            <ToolPageHeading className="text-base sm:text-lg md:text-xl font-extrabold text-white tracking-tight flex items-center gap-2 font-sans uppercase">
               <WordIcon className="w-5 h-5 rounded-sm flex-shrink-0" />
               {mode === 'word-to-pdf'
                 ? isEs
@@ -1166,7 +1167,7 @@ export default function WordPdfConverter({ defaultMode = 'word-to-pdf' }: WordPd
                 : isEs
                   ? 'CONVERTIR PDF A WORD EDITABLE'
                   : 'CONVERT PDF TO EDITABLE WORD'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

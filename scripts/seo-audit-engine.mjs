@@ -84,8 +84,8 @@ function auditPage(pagePath) {
     if (content.includes('BreadcrumbList')) results.pagesWithBreadcrumbsSchema++;
   }
 
-  // Comprobar encabezados <h1>
-  const h1Matches = content.match(/<h1[\s>]/g) || [];
+  // Comprobar encabezados <h1> (incluyendo helper localizado ToolLoadingFallback)
+  const h1Matches = content.match(/<h1[\s>]|<ToolLoadingFallback\b/g) || [];
   if (h1Matches.length === 0) {
     results.h1Anomalies.push({ relPath, issue: 'Cero <h1> detectados en el componente' });
   } else if (h1Matches.length > 1) {

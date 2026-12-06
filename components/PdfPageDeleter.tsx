@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   Trash2,
   FileText,
@@ -684,10 +685,10 @@ export default function PdfPageDeleter() {
             <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">
               {isEs ? '003 / BORRADO Y DEPURACIÓN DE PÁGINAS PDF' : '003 / PAGE PURGING & DELETION'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Trash2 className="w-6 h-6 text-white flex-shrink-0" />
               {isEs ? 'ELIMINAR PÁGINAS DE DOCUMENTOS PDF' : 'DELETE PDF PAGES'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

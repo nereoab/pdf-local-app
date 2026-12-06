@@ -3,7 +3,6 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import {
-  Loader2,
   ShieldCheck,
   Unlock,
   ChevronDown,
@@ -15,26 +14,19 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfUnlocker = dynamic(() => import('@/components/PdfUnlocker'), {
   ssr: false,
   loading: () => (
-    <div className="w-full flex flex-col items-center">
-      <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-          SEGURIDAD Y PERMISOS DE DOCUMENTOS PDF
-        </span>
-        <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-          <span>DESBLOQUEAR PDF ONLINE — QUITAR CONTRASEÑA Y PERMISOS</span>
-        </h1>
-      </div>
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">
-          Cargando motor criptográfico de desbloqueo de PDF...
-        </p>
-      </div>
-    </div>
+    <ToolLoadingFallback
+      codeEs="SEGURIDAD Y PERMISOS DE DOCUMENTOS PDF"
+      codeEn="PDF SECURITY & PERMISSIONS"
+      titleEs="DESBLOQUEAR PDF ONLINE — QUITAR CONTRASEÑA Y PERMISOS"
+      titleEn="UNLOCK PDF ONLINE — REMOVE PASSWORD & RESTRICTIONS"
+      loadingEs="Cargando motor criptográfico de desbloqueo de PDF..."
+      loadingEn="Loading cryptographic PDF unlock engine..."
+    />
   ),
 });
 
@@ -42,6 +34,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function DesbloquearPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   // FAQs data
@@ -142,14 +135,18 @@ export default function DesbloquearPdfPage() {
   return (
     <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
       {/* JSON-LD Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          />
+        </>
+      )}
 
       <div className="w-full max-w-7xl space-y-12">
         {/* COMPONENTE PRINCIPAL */}
@@ -317,7 +314,7 @@ export default function DesbloquearPdfPage() {
             })}
           </div>
         </section>
-        <RelatedLongTailSolutions toolKey="desbloquear" />
+        {!isSolution && <RelatedLongTailSolutions toolKey="desbloquear" />}
       </div>
     </main>
   );

@@ -666,254 +666,6 @@ export const TOOLS_METADATA_REGISTRY: Record<string, Record<string, ToolSeoInfo>
   },
 };
 
-export const PORTUGUESE_TOOL_METADATA: Record<
-  string,
-  { title: string; desc: string; keywords: string[] }
-> = {
-  unir: {
-    title: 'Juntar PDF Maior que 100 MB Grátis — Sem Limite de Tamanho | PDFBlack',
-    desc: 'Junte múltiplos arquivos PDF maiores que 100 MB ou 300 MB em um único documento grátis online. Com marcadores para Acrobat e 100% privado na sua memória RAM.',
-    keywords: [
-      'juntar pdf maior que 100mb',
-      'juntar pdf pesado gratis',
-      'combinar pdf sem limite de tamanho',
-      'juntar pdf',
-      'juntar pdf gratis',
-      'combinar pdf',
-      'unir pdf online',
-      'juntar arquivos pdf brasil',
-      'juntar pdf sem limite',
-    ],
-  },
-  dividir: {
-    title: 'Dividir PDF em 25 MB Grátis Online — Separar para E-mail | PDFBlack',
-    desc: 'Divida arquivos PDF em partes de 25 MB para envio por e-mail ou processos digitais, por intervalos ou blocos em ZIP. 100% grátis e seguro no navegador.',
-    keywords: [
-      'dividir pdf em 25mb',
-      'dividir pdf para enviar por email',
-      'dividir pdf',
-      'separar pdf',
-      'extrair paginas pdf',
-      'cortar pdf online',
-    ],
-  },
-  eliminar: {
-    title: 'Excluir Páginas em Branco de PDF Grátis — Remover Folhas Vazias | PDFBlack',
-    desc: 'Detecte e remova páginas em branco do seu PDF automaticamente com 1 clique. Ideal para documentos escaneados e frente e verso, sem limites de arquivos.',
-    keywords: [
-      'excluir paginas em branco pdf',
-      'remover folhas vazias pdf escaneado',
-      'apagar paginas em branco pdf',
-      'excluir paginas pdf',
-      'remover paginas pdf',
-      'apagar folha pdf',
-      'deletar pagina pdf',
-    ],
-  },
-  reordenar: {
-    title: 'Organizar Páginas de PDF Online — Reordenar Folhas | PDFBlack',
-    desc: 'Mude a ordem das páginas do seu PDF arrastando as miniaturas visualmente. Salve seu novo documento em segundos.',
-    keywords: ['organizar paginas pdf', 'reordenar pdf', 'mudar ordem pdf'],
-  },
-  rotar: {
-    title: 'Girar PDF Online Grátis — Girar Páginas de Cabeça para Baixo | PDFBlack',
-    desc: 'Gire páginas de PDF escaneadas invertidas ou na horizontal. Ajuste 90°, 180° ou 270° com um clique.',
-    keywords: ['girar pdf', 'rodar pdf', 'desvirar pdf', 'girar paginas pdf'],
-  },
-  recortar: {
-    title: 'Recortar PDF Online Grátis — Cortar Margens Brancas | PDFBlack',
-    desc: 'Ajuste a área visível do seu PDF, remova margens brancas e recorte páginas para impressão ou leitura em tablets.',
-    keywords: ['recortar pdf', 'cortar margem pdf', 'crop pdf online'],
-  },
-  comprimir: {
-    title: 'Comprimir PDF Grátis Online — Diminuir Tamanho de PDF | PDFBlack',
-    desc: 'Reduza o tamanho do seu PDF mantendo a máxima qualidade de texto e imagens. Perfeito para e-mails, WhatsApp e portais governamentais.',
-    keywords: [
-      'comprimir pdf',
-      'diminuir tamanho pdf',
-      'reduzir peso pdf',
-      'comprimir pdf gratis',
-      'otimizar pdf',
-    ],
-  },
-  reparar: {
-    title: 'Reparar PDF Danificado Online Grátis — Recuperar Arquivo | PDFBlack',
-    desc: 'Recupere e reconstrua documentos PDF corrompidos ou ilegíveis que não abrem no leitor.',
-    keywords: ['reparar pdf', 'recuperar pdf corrompido', 'consertar pdf danificado'],
-  },
-  proteger: {
-    title: 'Proteger PDF com Senha Online — Criptografia AES-256 | PDFBlack',
-    desc: 'Adicione senha e restrinja permissões de impressão e cópia no seu PDF com criptografia bancária AES-256. 100% privado.',
-    keywords: [
-      'proteger pdf',
-      'colocar senha em pdf',
-      'bloquear pdf com senha',
-      'criptografar pdf',
-    ],
-  },
-  desbloquear: {
-    title: 'Desbloquear PDF Online Grátis — Remover Senha de PDF | PDFBlack',
-    desc: 'Remova senhas e restrições de permissão do seu arquivo PDF para imprimir, editar e copiar livremente.',
-    keywords: ['desbloquear pdf', 'remover senha pdf', 'tirar senha de pdf'],
-  },
-  censurar: {
-    title: 'Tarjar PDF Online Grátis — Ocultar Dados Pessoais e Confidenciais | PDFBlack',
-    desc: 'Oculte permanentemente dados bancários, CPF, RG e textos sensíveis com exclusão binária irreversível. Em conformidade com a LGPD.',
-    keywords: ['tarjar pdf', 'ocultar dados pdf', 'censurar pdf', 'redact pdf', 'ocultar cpf pdf'],
-  },
-  comparar: {
-    title: 'Comparar Documentos PDF Online — Encontrar Diferenças | PDFBlack',
-    desc: 'Compare duas versões de um contrato ou relatório PDF e visualize as alterações de texto lado a lado.',
-    keywords: ['comparar pdf', 'diferenca entre dois pdfs', 'comparar contratos pdf'],
-  },
-  texto: {
-    title: 'Editar PDF Online Grátis — Adicionar Texto e Notas em PDF | PDFBlack',
-    desc: 'Edite seus documentos PDF diretamente no navegador. Adicione textos, anotações e comentários sem instalar programas.',
-    keywords: [
-      'editar pdf',
-      'editar pdf online gratis',
-      'escrever em pdf',
-      'adicionar texto em pdf',
-    ],
-  },
-  foliar: {
-    title: 'Numerar Páginas de PDF Online — Paginação e Numeração Bates | PDFBlack',
-    desc: 'Adicione números de página e carimbos de paginação (Bates) em processos jurídicos, contratos e relatórios.',
-    keywords: ['numerar paginas pdf', 'paginar pdf', 'foliar processo pdf', 'numeracao bates pdf'],
-  },
-  'marca-agua': {
-    title: "Colocar Marca d'Água em PDF Online — Texto ou Imagem | PDFBlack",
-    desc: "Adicione marcas d'água de confidencialidade, logotipos ou rascunho em todas as páginas do seu documento PDF.",
-    keywords: ['marca dagua pdf', 'colocar marca dagua em pdf', 'carimbo pdf'],
-  },
-  'quitar-marca-agua': {
-    title: "Remover Marca d'Água de PDF Online Grátis | PDFBlack",
-    desc: "Remova marcas d'água de aplicativos como CamScanner e textos sobrepostos em documentos PDF.",
-    keywords: ['remover marca dagua pdf', 'tirar marca dagua camscanner', 'apagar marca dagua pdf'],
-  },
-  firmar: {
-    title: 'Assinar PDF Online Grátis — Assinatura Digital e Eletrônica | PDFBlack',
-    desc: 'Assine documentos PDF desenhando sua assinatura, digitando ou carregando imagem. 100% privado e válido.',
-    keywords: [
-      'assinar pdf',
-      'assinar pdf online gratis',
-      'assinatura eletronica pdf',
-      'rubricar pdf',
-    ],
-  },
-  ocr: {
-    title: 'OCR em PDF Online Grátis — Reconhecer Texto em PDF Escaneado | PDFBlack',
-    desc: 'Transforme PDFs escaneados e fotos de documentos em texto pesquisável e selecionável com inteligência artificial OCR.',
-    keywords: ['ocr pdf', 'reconhecer texto pdf', 'pdf escaneado para texto', 'ocr online gratis'],
-  },
-  'pdf-word': {
-    title: 'Converter PDF para Word Grátis Online — DOCX 100% Editável | PDFBlack',
-    desc: 'Converta seus arquivos PDF para Word (.docx) editável com fidelidade absoluta de tabelas, fontes e layout. Sem cadastro.',
-    keywords: [
-      'converter pdf para word',
-      'pdf para word gratis',
-      'transformar pdf em word',
-      'pdf para docx editavel',
-    ],
-  },
-  'word-pdf': {
-    title: 'Converter Word para PDF Grátis Online — DOCX para PDF | PDFBlack',
-    desc: 'Converta arquivos de Word (.doc e .docx) para PDF de alta resolução com layout e formatação preservados.',
-    keywords: ['converter word para pdf', 'word para pdf gratis', 'salvar docx como pdf'],
-  },
-  'pdf-excel': {
-    title: 'Converter PDF para Excel Grátis Online — Extrair Tabelas para XLSX | PDFBlack',
-    desc: 'Extraia tabelas de faturas e extratos bancários em PDF direto para planilhas do Excel (.xlsx) sem desalinhar colunas.',
-    keywords: [
-      'converter pdf para excel',
-      'pdf para excel gratis',
-      'extrair tabela pdf excel',
-      'pdf para xlsx',
-    ],
-  },
-  'excel-pdf': {
-    title: 'Converter Excel para PDF Grátis Online — XLSX para PDF | PDFBlack',
-    desc: 'Converta planilhas e relatórios do Excel (.xls e .xlsx) em documentos PDF formatados prontos para envio.',
-    keywords: ['converter excel para pdf', 'excel para pdf gratis', 'salvar planilha em pdf'],
-  },
-  'pdf-powerpoint': {
-    title: 'Converter PDF para PowerPoint e Slides 4K Grátis — PPTX Editável | PDFBlack',
-    desc: 'Transforme páginas de PDF em apresentações de slides editáveis do PowerPoint (.pptx) com qualidade 4K Ultra HD.',
-    keywords: [
-      'converter pdf para powerpoint',
-      'pdf para powerpoint 4k',
-      'pdf para pptx',
-      'pdf para slides 4k',
-    ],
-  },
-  'powerpoint-pdf': {
-    title: 'Converter PowerPoint para PDF Online Grátis — PPTX para PDF | PDFBlack',
-    desc: 'Converta seus slides de apresentação (.ppt e .pptx) em arquivos PDF compactos e fáceis de compartilhar.',
-    keywords: [
-      'converter powerpoint para pdf',
-      'pptx para pdf gratis',
-      'salvar apresentacao em pdf',
-    ],
-  },
-  'pdf-jpg': {
-    title: 'Converter PDF para JPG Grátis Online — Extrair Imagens em Alta Resolução | PDFBlack',
-    desc: 'Converta cada página do seu PDF em imagens JPG nítidas de alta definição ou extraia todas as fotos embutidas.',
-    keywords: [
-      'converter pdf para jpg',
-      'pdf para jpg gratis',
-      'transformar pdf em foto',
-      'pdf para imagem',
-    ],
-  },
-  'jpg-pdf': {
-    title: 'Converter JPG para PDF Grátis Online — Juntar Fotos em PDF | PDFBlack',
-    desc: 'Junte imagens JPG, PNG ou WebP em um único documento PDF organizado. Ideal para recibos e fotos de documentos.',
-    keywords: [
-      'converter jpg para pdf',
-      'jpg para pdf gratis',
-      'juntar fotos em pdf',
-      'transformar imagem em pdf',
-    ],
-  },
-  'pdf-html': {
-    title: 'Converter PDF para HTML Online — Código Web Responsivo | PDFBlack',
-    desc: 'Exporte seu documento PDF para código HTML5 sem perdas para publicar diretamente na web.',
-    keywords: ['converter pdf para html', 'pdf para html5', 'transformar pdf em pagina web'],
-  },
-  'html-pdf': {
-    title: 'Converter HTML para PDF Online — Salvar Página Web em PDF | PDFBlack',
-    desc: 'Transforme código HTML ou páginas web em documentos PDF perfeitamente formatados.',
-    keywords: ['converter html para pdf', 'salvar pagina web em pdf', 'html para pdf gratis'],
-  },
-  'pdf-texto': {
-    title: 'Converter PDF para Texto TXT Online — Extrair Texto Puro | PDFBlack',
-    desc: 'Extraia todo o texto de um documento PDF para arquivo de texto simples (.txt) sem formatação desnecessária.',
-    keywords: ['converter pdf para texto', 'extrair texto de pdf', 'pdf para txt gratis'],
-  },
-  'texto-pdf': {
-    title: 'Converter Texto para PDF Online — TXT para Documento PDF | PDFBlack',
-    desc: 'Transforme notas e arquivos de texto (.txt) em documentos PDF com tipografia e margens profissionais.',
-    keywords: ['converter texto para pdf', 'txt para pdf gratis', 'criar pdf a partir de texto'],
-  },
-  'pdf-blanco-negro': {
-    title: 'Converter PDF para Preto e Branco Online — Escala de Cinza | PDFBlack',
-    desc: 'Converta PDFs coloridos para tons de cinza ou monocromático puro para economizar tinta de impressão e reduzir tamanho.',
-    keywords: [
-      'converter pdf para preto e branco',
-      'pdf preto e branco',
-      'pdf escala de cinza',
-      'economizar tinta pdf',
-    ],
-  },
-};
-
-import frenchToolMetadataJson from './french-tool-metadata.json';
-
-export const FRENCH_TOOL_METADATA: Record<
-  string,
-  { title: string; desc: string; keywords: string[] }
-> = frenchToolMetadataJson as any;
-
 export function formatMetaTitle(rawTitle: string, brand = 'PDFBlack'): string {
   let clean = rawTitle.replace(/\s*\|\s*PDFBlack\s*$/i, '').trim();
   if (clean.length > 58) {
@@ -945,28 +697,18 @@ export function formatMetaDescription(desc: string, maxLen = 158): string {
 export function buildToolMetadata(
   category: string,
   toolSlug: string,
-  lang: 'es' | 'en' | 'pt' | 'fr' = 'es',
+  lang: 'es' | 'en' = 'es',
 ): Metadata {
   const info = TOOLS_METADATA_REGISTRY[category]?.[toolSlug];
-  const ptInfo = PORTUGUESE_TOOL_METADATA[toolSlug];
-  const frInfo = FRENCH_TOOL_METADATA[toolSlug];
   const isEs = lang === 'es';
-  const isPt = lang === 'pt';
-  const isFr = lang === 'fr';
 
   let rawTitle = `${toolSlug.toUpperCase()} — PDFBlack`;
-  let description = 'Outil PDF gratuit, rapide et 100% privé dans votre navigateur.';
-  let keywords = ['pdf gratuit', 'outils pdf'];
+  let description = isEs
+    ? 'Herramienta PDF gratuita, rápida y 100% privada en tu navegador.'
+    : 'Free, fast, and 100% private PDF tool in your browser.';
+  let keywords = isEs ? ['pdf gratis', 'herramientas pdf'] : ['free pdf', 'pdf tools'];
 
-  if (isFr && frInfo) {
-    rawTitle = frInfo.title;
-    description = frInfo.desc;
-    keywords = frInfo.keywords;
-  } else if (isPt && ptInfo) {
-    rawTitle = ptInfo.title;
-    description = ptInfo.desc;
-    keywords = ptInfo.keywords;
-  } else if (info) {
+  if (info) {
     rawTitle = isEs ? info.titleEs : info.titleEn;
     description = isEs ? info.descEs : info.descEn;
     keywords = isEs ? info.keywordsEs : info.keywordsEn;
@@ -978,14 +720,8 @@ export function buildToolMetadata(
 
   const matchingTool = TOOLS_ROUTES.find(
     (t) =>
-      (t.category === category ||
-        t.categoryEn === category ||
-        t.categoryPt === category ||
-        t.categoryFr === category) &&
-      (t.slugEs === toolSlug ||
-        t.slugEn === toolSlug ||
-        t.slugPt === toolSlug ||
-        t.slugFr === toolSlug),
+      (t.category === category || t.categoryEn === category) &&
+      (t.slugEs === toolSlug || t.slugEn === toolSlug),
   );
 
   const esUrl = matchingTool
@@ -994,13 +730,7 @@ export function buildToolMetadata(
   const enUrl = matchingTool
     ? `${SITE_URL}${matchingTool.pathEn}`
     : `${SITE_URL}/en/${category}/${toolSlug}`;
-  const ptUrl = matchingTool
-    ? `${SITE_URL}${matchingTool.pathPt}`
-    : `${SITE_URL}/pt/${category}/${toolSlug}`;
-  const frUrl = matchingTool?.pathFr
-    ? `${SITE_URL}${matchingTool.pathFr}`
-    : `${SITE_URL}/fr/${category}/${toolSlug}`;
-  const canonicalUrl = isEs ? esUrl : isPt ? ptUrl : isFr ? frUrl : enUrl;
+  const canonicalUrl = isEs ? esUrl : enUrl;
 
   const ogImageUrl = `${SITE_URL}/api/og?title=${encodeURIComponent(
     cleanTitle.split('—')[0].trim(),
@@ -1021,8 +751,6 @@ export function buildToolMetadata(
       languages: {
         es: esUrl,
         en: enUrl,
-        pt: ptUrl,
-        fr: frUrl,
         'x-default': esUrl,
       },
     },
@@ -1031,7 +759,7 @@ export function buildToolMetadata(
       description,
       url: canonicalUrl,
       siteName: 'PDFBlack',
-      locale: isEs ? 'es_ES' : isPt ? 'pt_BR' : isFr ? 'fr_FR' : 'en_US',
+      locale: isEs ? 'es_ES' : 'en_US',
       type: 'website',
       images: [
         {
@@ -1065,16 +793,12 @@ export function buildToolMetadata(
 export interface CategoryHubInfo {
   categoryEs: string;
   categoryEn: string;
-  categoryPt?: string;
   titleEs: string;
   titleEn: string;
-  titlePt?: string;
   descEs: string;
   descEn: string;
-  descPt?: string;
   keywordsEs: string[];
   keywordsEn: string[];
-  keywordsPt?: string[];
   badge: string;
 }
 
@@ -1082,16 +806,12 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
   organizar: {
     categoryEs: 'organizar',
     categoryEn: 'organize',
-    categoryPt: 'organizar',
     titleEs: 'Organizar PDF Gratis — Unir Mayor de 100 MB, Quitar Hojas en Blanco | PDFBlack',
     titleEn: 'Organize PDF Files Free — Merge 100+ MB, Remove Blank Pages | PDFBlack',
-    titlePt: 'Organizar PDF Grátis — Juntar Maior que 100 MB, Excluir Páginas em Branco | PDFBlack',
     descEs:
       'Herramientas de organización PDF de alta capacidad: une PDFs mayores de 100 MB, elimina páginas en blanco automáticamente, divide en 25 MB para correo y rota. 100% privado en memoria RAM.',
     descEn:
       'High-capacity client-side tools to organize your PDF documents. Merge PDFs over 100 MB, auto-delete blank pages, split by 25 MB for email, and rotate. 100% private in local RAM.',
-    descPt:
-      'Ferramentas de alta capacidade para organizar documentos PDF: junte PDFs com mais de 100 MB, remova páginas em branco automaticamente, divida em 25 MB e gire páginas 100% na memória RAM.',
     keywordsEs: [
       'organizar pdf gratis',
       'unir pdf mayor de 100 mb',
@@ -1118,33 +838,17 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
       'crop pdf',
       'private pdf tools',
     ],
-    keywordsPt: [
-      'organizar pdf',
-      'juntar pdf maior que 100mb',
-      'excluir paginas em branco pdf',
-      'dividir pdf em 25mb',
-      'juntar pdf gratis',
-      'dividir pdf online',
-      'excluir paginas pdf',
-      'girar pdf',
-      'reordenar paginas pdf',
-      'cortar pdf',
-    ],
     badge: 'ORGANIZAR',
   },
   optimizar: {
     categoryEs: 'optimizar',
     categoryEn: 'optimize',
-    categoryPt: 'otimizar',
     titleEs: 'Optimizar PDF Gratis — Comprimir y Proteger | PDFBlack',
     titleEn: 'Optimize PDF Files Free — Compress & Protect | PDFBlack',
-    titlePt: 'Otimizar PDF Grátis — Comprimir e Proteger | PDFBlack',
     descEs:
       'Suite para optimizar PDF gratis: reduce tamaño, desbloquea permisos, protege con contraseña AES-256 y repara daños. 100% local con privacidad total.',
     descEn:
       'Compress, protect, unlock, redact, and repair PDF files locally in your browser with zero file uploads and complete privacy.',
-    descPt:
-      'Suite para otimizar PDF grátis: reduza tamanho em MB, desbloqueie permissões, proteja com senha AES-256 e repare arquivos. 100% local com privacidade total.',
     keywordsEs: [
       'optimizar pdf gratis',
       'comprimir pdf',
@@ -1165,30 +869,17 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
       'repair pdf',
       'zero upload pdf optimizer',
     ],
-    keywordsPt: [
-      'otimizar pdf gratis',
-      'comprimir pdf',
-      'desbloquear pdf',
-      'proteger pdf',
-      'tarjar pdf',
-      'reparar pdf',
-      'comparar pdf',
-    ],
     badge: 'OPTIMIZAR',
   },
   editar: {
     categoryEs: 'editar',
     categoryEn: 'edit',
-    categoryPt: 'editar',
     titleEs: 'Editar PDF Gratis Online — Texto, Firma y OCR | PDFBlack',
     titleEn: 'Edit PDF Files Online Free — Text, Sign & OCR | PDFBlack',
-    titlePt: 'Editar PDF Grátis Online — Texto e Assinatura | PDFBlack',
     descEs:
       'Edita documentos PDF en tu navegador: modifica texto, añade firmas digitales, numera folios y aplica OCR. 100% privado en memoria RAM y sin límites.',
     descEn:
       'Edit text, sign documents, apply OCR, number pages, and add watermarks to PDF files 100% privately in your browser without file uploads.',
-    descPt:
-      'Edite documentos PDF no seu navegador: altere texto, assine digitalmente, numere páginas e aplique OCR. 100% privado na memória RAM e sem limites.',
     keywordsEs: [
       'editar pdf gratis',
       'editor pdf online',
@@ -1208,30 +899,17 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
       'watermark pdf',
       'edit pdf in browser',
     ],
-    keywordsPt: [
-      'editar pdf gratis',
-      'editor pdf online',
-      'assinar pdf gratis',
-      'ocr pdf',
-      'numerar paginas pdf',
-      'marca dagua pdf',
-      'modificar texto pdf',
-    ],
     badge: 'EDITAR',
   },
   convertir: {
     categoryEs: 'convertir',
     categoryEn: 'convert',
-    categoryPt: 'converter',
     titleEs: 'Convertir PDF Gratis Online — Word, Excel, JPG | PDFBlack',
     titleEn: 'Convert PDF Free Online — Word, Excel, PPT, JPG | PDFBlack',
-    titlePt: 'Converter PDF Grátis Online — Word, Excel, JPG | PDFBlack',
     descEs:
       'Convierte archivos PDF a Word, Excel, PowerPoint, imágenes JPG y Texto gratis. Motor de alta fidelidad sin registros ni marcas de agua.',
     descEn:
       'Convert PDF files to and from Word, Excel, PowerPoint, JPG and Text online for free. Fast, secure, formatting-preserving conversion in your browser.',
-    descPt:
-      "Converta arquivos PDF para Word, Excel, PowerPoint, imagens JPG e Texto grátis. Motor de alta fidelidade sem registros nem marcas d'água.",
     keywordsEs: [
       'convertir pdf gratis',
       'convertir pdf a word',
@@ -1258,15 +936,6 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
       'excel to pdf',
       'free pdf converter',
     ],
-    keywordsPt: [
-      'converter pdf gratis',
-      'converter pdf para word',
-      'word para pdf',
-      'converter pdf para excel',
-      'pdf para jpg',
-      'jpg para pdf',
-      'converter pdf para txt',
-    ],
     badge: 'CONVERTIR',
   },
 };
@@ -1283,55 +952,41 @@ export function buildCategoryHubMetadata(
     | 'organize'
     | 'optimize'
     | 'edit'
-    | 'convert'
-    | 'otimizar'
-    | 'converter',
-  lang: 'es' | 'en' | 'pt' = 'es',
+    | 'convert',
+  lang: 'es' | 'en' = 'es',
 ): Metadata {
   const normalizedCat =
     category === 'organize'
       ? 'organizar'
-      : category === 'optimize' || category === 'otimizar'
+      : category === 'optimize'
         ? 'optimizar'
         : category === 'edit'
           ? 'editar'
-          : category === 'convert' || category === 'converter'
+          : category === 'convert'
             ? 'convertir'
             : category;
 
   const info = CATEGORY_HUBS_METADATA[normalizedCat];
   const isEs = lang === 'es';
-  const isPt = lang === 'pt';
 
   const rawTitle = info
-    ? isPt && info.titlePt
-      ? info.titlePt
-      : isEs
-        ? info.titleEs
-        : info.titleEn
+    ? isEs
+      ? info.titleEs
+      : info.titleEn
     : `${normalizedCat.toUpperCase()} — PDFBlack`;
   const cleanTitle = rawTitle.replace(/\s*\|\s*PDFBlack\s*$/i, '').trim();
   const absoluteTitle = `${cleanTitle} | ${SITE_NAME}`;
 
   const description = info
-    ? isPt && info.descPt
-      ? info.descPt
-      : isEs
-        ? info.descEs
-        : info.descEn
+    ? isEs
+      ? info.descEs
+      : info.descEn
     : 'Herramientas PDF gratuitas, rápidas y 100% privadas en tu navegador.';
-  const keywords = info
-    ? isPt && info.keywordsPt
-      ? info.keywordsPt
-      : isEs
-        ? info.keywordsEs
-        : info.keywordsEn
-    : ['pdf gratis', 'pdf tools'];
+  const keywords = info ? (isEs ? info.keywordsEs : info.keywordsEn) : ['pdf gratis', 'pdf tools'];
 
   const esUrl = `${SITE_URL}/${info?.categoryEs || normalizedCat}`;
   const enUrl = `${SITE_URL}/en/${info?.categoryEn || normalizedCat}`;
-  const ptUrl = `${SITE_URL}/pt/${info?.categoryPt || normalizedCat}`;
-  const canonicalUrl = isPt ? ptUrl : isEs ? esUrl : enUrl;
+  const canonicalUrl = isEs ? esUrl : enUrl;
 
   const ogImageUrl = `${SITE_URL}/api/og?title=${encodeURIComponent(
     cleanTitle.split('—')[0].trim(),
@@ -1352,7 +1007,6 @@ export function buildCategoryHubMetadata(
       languages: {
         es: esUrl,
         en: enUrl,
-        pt: ptUrl,
         'x-default': esUrl,
       },
     },
@@ -1361,7 +1015,7 @@ export function buildCategoryHubMetadata(
       description,
       url: canonicalUrl,
       siteName: 'PDFBlack',
-      locale: isPt ? 'pt_BR' : isEs ? 'es_ES' : 'en_US',
+      locale: isEs ? 'es_ES' : 'en_US',
       type: 'website',
       images: [
         {
@@ -1435,13 +1089,6 @@ export function buildToolStructuredData(
       price: '0',
       priceCurrency: 'USD',
     },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '1428',
-      bestRating: '5',
-      worstRating: '1',
-    },
     description,
   };
 }
@@ -1480,7 +1127,7 @@ export function buildBreadcrumbStructuredData(
   );
 
   const catName = categoryNames[category]?.[lang] || category;
-  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
+  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
   const catUrl = isEs
     ? `${SITE_URL}/${matchingTool?.category || category}`
     : `${SITE_URL}/en/${matchingTool?.categoryEn || category}`;
@@ -1802,7 +1449,7 @@ export function buildDefinedTermSetSchema(terms: GlossaryTerm[], lang: 'es' | 'e
  */
 export function buildGlossaryBreadcrumbSchema(term: GlossaryTerm, lang: 'es' | 'en' = 'es') {
   const isEs = lang === 'es';
-  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
+  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
   const glossaryUrl = isEs ? `${SITE_URL}/glosario` : `${SITE_URL}/en/glossary`;
   const termUrl = isEs
     ? `${SITE_URL}/glosario/${term.slug}`
@@ -2107,7 +1754,7 @@ export function buildIndustryBreadcrumbSchema(
   lang: 'es' | 'en' = 'es',
 ) {
   const isEs = lang === 'es';
-  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
+  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
   const hubUrl = isEs ? `${SITE_URL}/industrias` : `${SITE_URL}/en/industries`;
   const pageUrl = isEs
     ? `${SITE_URL}/industrias/${industry.slug}`

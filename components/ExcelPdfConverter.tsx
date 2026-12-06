@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import * as XLSX from 'xlsx';
 import {
@@ -1709,7 +1710,7 @@ export default function ExcelPdfConverter({
                 ? '003 / CONVERSIÓN DE TABLAS EXCEL Y PDF (CONVERSOR DUAL 2 EN 1)'
                 : '003 / EXCEL & PDF TABLE CONVERSION (2-IN-1 DUAL CONVERTER)'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Table className="w-6 h-6 text-white flex-shrink-0" />
               {mode === 'excel-to-pdf'
                 ? isEs
@@ -1718,7 +1719,7 @@ export default function ExcelPdfConverter({
                 : isEs
                   ? 'CONVERTIR PDF A EXCEL (CONVERSOR DUAL 2 EN 1)'
                   : 'CONVERT PDF TO EXCEL (2-IN-1 DUAL CONVERTER)'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

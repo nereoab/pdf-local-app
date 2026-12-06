@@ -3,7 +3,6 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import {
-  Loader2,
   ShieldCheck,
   Zap,
   ChevronDown,
@@ -34,26 +33,19 @@ import Link from 'next/link';
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfSigner = dynamic(() => import('@/components/PdfSigner'), {
   ssr: false,
   loading: () => (
-    <div className="w-full flex flex-col items-center">
-      <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-          EDICIÓN Y FIRMA DIGITAL DE DOCUMENTOS PDF
-        </span>
-        <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-          <span>FIRMAR PDF GRATIS ONLINE — FIRMA DIGITAL Y RÚBRICA ELECTRÓNICA</span>
-        </h1>
-      </div>
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">
-          Cargando motor enterprise de firma digital PDF en memoria RAM...
-        </p>
-      </div>
-    </div>
+    <ToolLoadingFallback
+      codeEs="EDICIÓN Y FIRMA DIGITAL DE DOCUMENTOS PDF"
+      codeEn="PDF EDITING & DIGITAL SIGNATURES"
+      titleEs="FIRMAR PDF GRATIS ONLINE — FIRMA DIGITAL Y RÚBRICA ELECTRÓNICA"
+      titleEn="SIGN PDF ONLINE FREE — DIGITAL & ELECTRONIC SIGNATURES"
+      loadingEs="Cargando motor enterprise de firma digital PDF en memoria RAM..."
+      loadingEn="Loading enterprise in-memory PDF signature engine..."
+    />
   ),
 });
 
@@ -61,6 +53,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function FirmarPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -233,22 +226,26 @@ export default function FirmarPdfPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(webAppSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          />
+        </>
+      )}
 
       <main className="w-full px-3 sm:px-6 lg:px-8 pt-3 pb-16 sm:pt-4 sm:pb-20 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b] text-white">
         <div className="w-full max-w-7xl">
@@ -712,7 +709,7 @@ export default function FirmarPdfPage() {
               })}
             </div>
           </section>
-          <RelatedLongTailSolutions toolKey="firmar" />
+          {!isSolution && <RelatedLongTailSolutions toolKey="firmar" />}
         </div>
       </main>
     </>

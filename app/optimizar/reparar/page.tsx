@@ -3,7 +3,6 @@
 import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import {
-  Loader2,
   ShieldCheck,
   Zap,
   Wrench,
@@ -20,26 +19,19 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfRepairer = dynamic(() => import('@/components/PdfRepairer'), {
   ssr: false,
   loading: () => (
-    <div className="w-full flex flex-col items-center">
-      <div className="w-full max-w-7xl py-6 flex flex-col gap-2">
-        <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-          RECUPERACIÓN Y DIAGNÓSTICO DE DOCUMENTOS PDF
-        </span>
-        <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
-          <span>REPARAR ARCHIVOS PDF DAÑADOS ONLINE GRATIS</span>
-        </h1>
-      </div>
-      <div className="flex flex-col items-center justify-center min-h-[460px] w-full border border-zinc-800 rounded-2xl bg-zinc-950/40 gap-4 font-mono">
-        <Loader2 className="w-10 h-10 animate-spin text-white" />
-        <p className="text-zinc-400 font-mono text-xs">
-          Cargando motor de reconstrucción y recuperación estructural de PDF...
-        </p>
-      </div>
-    </div>
+    <ToolLoadingFallback
+      codeEs="RECUPERACIÓN Y DIAGNÓSTICO DE DOCUMENTOS PDF"
+      codeEn="PDF RECOVERY & DIAGNOSTICS"
+      titleEs="REPARAR ARCHIVOS PDF DAÑADOS ONLINE GRATIS"
+      titleEn="REPAIR CORRUPTED PDF FILES ONLINE FREE"
+      loadingEs="Cargando motor de reconstrucción y recuperación estructural de PDF..."
+      loadingEn="Loading structural PDF repair & recovery engine..."
+    />
   ),
 });
 
@@ -49,6 +41,7 @@ import { buildFullToolSchemas } from '@/lib/seo-metadata';
 
 export default function RepararPdfPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const faqs = isEs
@@ -117,23 +110,27 @@ export default function RepararPdfPage() {
   return (
     <main className="w-full px-4 sm:px-6 lg:px-8 py-6 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
       {/* JSON-LD Structured Data */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.webApp) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.breadcrumb) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.howTo) }}
-      />
-      {schemas.faq && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.faq) }}
-        />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.webApp) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.breadcrumb) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.howTo) }}
+          />
+          {schemas.faq && (
+            <script
+              type="application/ld+json"
+              dangerouslySetInnerHTML={{ __html: JSON.stringify(schemas.faq) }}
+            />
+          )}
+        </>
       )}
 
       <div className="w-full max-w-7xl space-y-12">
@@ -292,7 +289,7 @@ export default function RepararPdfPage() {
             })}
           </div>
         </section>
-        <RelatedLongTailSolutions toolKey="reparar" />
+        {!isSolution && <RelatedLongTailSolutions toolKey="reparar" />}
       </div>
     </main>
   );

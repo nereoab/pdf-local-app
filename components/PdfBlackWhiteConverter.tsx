@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   Sparkles,
   Sliders,
@@ -753,7 +754,7 @@ export default function PdfBlackWhiteConverter() {
                 ? '006 / CONVERSIÓN DE DOCUMENTOS A BLANCO Y NEGRO'
                 : '006 / BLACK & WHITE DOCUMENT CONVERSION'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Printer className="w-6 h-6 text-white flex-shrink-0" />
               {mode === 'grayscale'
                 ? isEs
@@ -762,7 +763,7 @@ export default function PdfBlackWhiteConverter() {
                 : isEs
                   ? 'CONVERTIR PDF A BLANCO Y NEGRO'
                   : 'CONVERT PDF TO BLACK & WHITE'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

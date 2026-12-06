@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   ShieldAlert,
   Loader2,
@@ -587,10 +588,10 @@ export default function PdfWatermark() {
             <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider">
               {isEs ? '003 / SELLO DE AGUA Y MARCAS DE PROPIEDAD' : '003 / WATERMARK & BRANDING'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <ShieldAlert className="w-6 h-6 text-white flex-shrink-0" />
               {isEs ? 'PONER SELLO DE AGUA EN DOCUMENTOS PDF' : 'ADD WATERMARK TO PDF DOCUMENTS'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

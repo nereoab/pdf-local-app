@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument } from 'pdf-lib';
 import JSZip from 'jszip';
 import {
@@ -1318,7 +1319,7 @@ export default function JpgPdfConverter({ defaultMode = 'pdf-to-jpg' }: JpgPdfCo
                   ? '001 / EMPAQUETADO VECTORIAL (CONVERSOR DUAL 2 EN 1)'
                   : '001 / VECTOR PACKAGING (2-IN-1 DUAL CONVERTER)'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               {mode === 'pdf-to-jpg' ? (
                 <JpgIcon className="w-6 h-6 rounded-sm flex-shrink-0" />
               ) : (
@@ -1331,7 +1332,7 @@ export default function JpgPdfConverter({ defaultMode = 'pdf-to-jpg' }: JpgPdfCo
                 : isEs
                   ? 'CONVERTIR IMAGEN A PDF (CONVERSOR DUAL 2 EN 1)'
                   : 'CONVERT IMAGE TO PDF (2-IN-1 DUAL CONVERTER)'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

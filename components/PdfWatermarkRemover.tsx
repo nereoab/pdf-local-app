@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   Sparkles,
   Loader2,
@@ -483,12 +484,12 @@ export default function PdfWatermarkRemover() {
                 ? '004 / ELIMINACIÓN Y DEPURACIÓN DE MARCAS'
                 : '004 / WATERMARK REMOVAL & CLEANING'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Eraser className="w-6 h-6 text-white flex-shrink-0" />
               {isEs
                 ? 'REMOVER SELLO DE AGUA DE DOCUMENTOS PDF'
                 : 'REMOVE WATERMARK FROM PDF DOCUMENTS'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

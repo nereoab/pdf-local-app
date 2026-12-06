@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { LEGACY_PT_FR_ZH_REDIRECTS } from './lib/legacy-redirects';
 
 // ─── Bundle Analyzer (solo en ANALYZE=true) ───
 import withBundleAnalyzer from '@next/bundle-analyzer';
@@ -101,7 +102,7 @@ const nextConfig: NextConfig = {
   },
 
   // ── Redirecciones 301 Canónicas Anti-Canibalización SEO ──
-  // Nota: La raíz '/' se gestiona dinámicamente en middleware.ts para detección inteligente de idioma
+  // Nota: La raíz '/' se gestiona dinámicamente en proxy.ts para detección de idioma (ES / EN)
   async redirects() {
     return [
       {
@@ -210,9 +211,9 @@ const nextConfig: NextConfig = {
       { source: '/en/terminos', destination: '/en/terms', permanent: true },
       { source: '/en/contacto', destination: '/en/contact', permanent: true },
       { source: '/en/aviso-legal', destination: '/en/legal-notice', permanent: true },
-      { source: '/fr/confidentialite', destination: '/fr/privacy', permanent: true },
-      { source: '/fr/conditions', destination: '/fr/terms', permanent: true },
-      { source: '/fr/mentions-legales', destination: '/fr/legal-notice', permanent: true },
+
+      // Retirada definitiva 301 de silos PT / FR / ZH hacia equivalentes ES / EN
+      ...LEGACY_PT_FR_ZH_REDIRECTS,
     ];
   },
 };

@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import {
   Loader2,
@@ -1041,7 +1042,7 @@ export default function TextPdfConverter({ defaultMode = 'pdf-to-text' }: TextPd
                 ? '004 / EXTRACCIÓN Y CONVERSIÓN DE TEXTO PLANO (CONVERSOR DUAL 2 EN 1)'
                 : '004 / PLAIN TEXT EXTRACTION & CONVERSION (2-IN-1 DUAL CONVERTER)'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <TextIcon className="w-6 h-6 text-white rounded-sm flex-shrink-0" />
               {mode === 'text-to-pdf'
                 ? isEs
@@ -1050,7 +1051,7 @@ export default function TextPdfConverter({ defaultMode = 'pdf-to-text' }: TextPd
                 : isEs
                   ? 'CONVERTIR PDF A TEXTO PLANO (CONVERSOR DUAL 2 EN 1)'
                   : 'CONVERT PDF TO PLAIN TEXT (2-IN-1 DUAL CONVERTER)'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

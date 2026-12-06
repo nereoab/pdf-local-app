@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   PenTool,
   Loader2,
@@ -865,10 +866,10 @@ export default function PdfSigner() {
                 ? '005 / FIRMA DIGITAL & AUDITORÍA FORENSE'
                 : '005 / DIGITAL SIGNATURE & AUDIT SEAL'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <PenTool className="w-6 h-6 text-white flex-shrink-0" />
               {isEs ? 'FIRMA DIGITAL DE DOCUMENTOS PDF' : 'DIGITAL SIGNATURE OF PDF DOCUMENTS'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

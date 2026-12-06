@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import JSZip from 'jszip';
 import {
@@ -1878,7 +1879,7 @@ export default function PowerPointPdfConverter({
                 ? '003 / CONVERSIÓN DE PRESENTACIONES POWERPOINT Y PDF (CONVERSOR DUAL 2 EN 1)'
                 : '003 / POWERPOINT & PDF PRESENTATION CONVERSION (2-IN-1 DUAL CONVERTER)'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Presentation className="w-6 h-6 text-white flex-shrink-0" />
               {mode === 'powerpoint-to-pdf'
                 ? isEs
@@ -1887,7 +1888,7 @@ export default function PowerPointPdfConverter({
                 : isEs
                   ? 'CONVERTIR PDF A POWERPOINT Y DIAPOSITIVAS 4K'
                   : 'CONVERT PDF TO POWERPOINT & 4K SLIDES'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

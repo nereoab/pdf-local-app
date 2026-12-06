@@ -14,8 +14,6 @@ export const metadata: Metadata = {
     languages: {
       es: `${SITE_URL}/soluciones`,
       en: `${SITE_URL}/en/solutions`,
-      pt: `${SITE_URL}/pt/solutions`,
-      fr: `${SITE_URL}/fr/solutions`,
       'x-default': `${SITE_URL}/en/solutions`,
     },
   },

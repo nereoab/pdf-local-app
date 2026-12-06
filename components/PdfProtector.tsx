@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
@@ -571,14 +572,14 @@ export default function PdfProtector() {
             <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
               004 / PROTECCIÓN Y CIFRADO DE ARCHIVOS PDF
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Lock className="w-6 h-6 text-white flex-shrink-0" />
               <span>
                 {isEs
                   ? 'PROTEGER Y CIFRAR DOCUMENTOS PDF CON CONTRASEÑA'
                   : 'PROTECT AND ENCRYPT PDF DOCUMENTS WITH PASSWORD'}
               </span>
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

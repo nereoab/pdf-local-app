@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { PDFDocument } from 'pdf-lib';
 import {
   Scissors,
@@ -907,12 +908,12 @@ export default function PdfSplitter() {
                 ? '002 / ORGANIZACIÓN Y DIVISIÓN DE ARCHIVOS PDF'
                 : '002 / PDF SPLITTING & ORGANIZATION'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <Scissors className="w-6 h-6 text-white flex-shrink-0" />
               {isEs
                 ? 'DIVIDIR ARCHIVOS PDF (EXTRAER PÁGINAS Y SECCIONES)'
                 : 'SPLIT PDF FILES (EXTRACT PAGES & SECTIONS)'}
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

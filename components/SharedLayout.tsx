@@ -24,11 +24,7 @@ import Breadcrumbs from './Breadcrumbs';
 import {
   getEnglishUrlForSpanish,
   getSpanishUrlForEnglish,
-  getPortugueseUrlForSpanish,
-  getSpanishUrlForPortuguese,
-  getFrenchUrlForSpanish,
   getLanguageSwitchUrl,
-  getUrlForLanguage,
 } from '@/lib/routes-config';
 import { PrivacyGuard } from '@/lib/security/privacy-guard';
 
@@ -37,21 +33,9 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const router = useRouter();
   const isEnRoute = pathname?.startsWith('/en');
-  const isPtRoute = pathname?.startsWith('/pt');
-  const isFrRoute = pathname?.startsWith('/fr');
-  const isEs = !isEnRoute && !isPtRoute && !isFrRoute && lang === 'es';
-  const isPt = isPtRoute || lang === 'pt';
-  const isFr = isFrRoute || lang === 'fr';
-  const isZh = lang === 'zh';
-  const isHome =
-    pathname === '/' ||
-    pathname === '/en' ||
-    pathname === '/es' ||
-    pathname === '/pt' ||
-    pathname === '/fr';
+  const isEs = !isEnRoute && lang === 'es';
+  const isHome = pathname === '/' || pathname === '/en' || pathname === '/es';
   const getNavUrl = (path: string) => {
-    if (isFrRoute || lang === 'fr') return getFrenchUrlForSpanish(path);
-    if (isPtRoute || lang === 'pt') return getPortugueseUrlForSpanish(path);
     if (isEnRoute || lang === 'en') return getEnglishUrlForSpanish(path);
     return path;
   };
@@ -105,19 +89,9 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
   const languages = [
     { code: 'es' as const, name: 'Español', short: 'ES', flag: '🇪🇸' },
     { code: 'en' as const, name: 'English', short: 'EN', flag: '🇺🇸' },
-    { code: 'pt' as const, name: 'Português', short: 'PT', flag: '🇧🇷' },
-    { code: 'fr' as const, name: 'Français', short: 'FR', flag: '🇫🇷' },
   ];
 
-  const currentLangCode: 'es' | 'en' | 'pt' | 'fr' = isFrRoute
-    ? 'fr'
-    : isPtRoute
-      ? 'pt'
-      : isEnRoute
-        ? 'en'
-        : lang === 'en' || lang === 'pt' || lang === 'fr'
-          ? lang
-          : 'es';
+  const currentLangCode: 'es' | 'en' = isEnRoute || lang === 'en' ? 'en' : 'es';
 
   const currentLanguage = languages.find((l) => l.code === currentLangCode) || languages[0];
 
@@ -135,13 +109,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (
-      pathname === '/' ||
-      pathname === '/en' ||
-      pathname === '/es' ||
-      pathname === '/pt' ||
-      pathname === '/fr'
-    ) {
+    if (pathname === '/' || pathname === '/en' || pathname === '/es') {
       e.preventDefault();
       window.location.reload();
     }
@@ -160,18 +128,10 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 relative z-10">
             {/* LOGO TECHNICAL - AS DE ESPADAS */}
             <Link
-              href={isPtRoute ? '/pt' : isFrRoute ? '/fr' : isEnRoute ? '/en' : '/es'}
+              href={isEnRoute ? '/en' : '/es'}
               onClick={handleLogoClick}
               className="flex-shrink-0"
-              aria-label={
-                isFr
-                  ? 'PDFBlack — Accueil'
-                  : isPt
-                    ? 'PDFBlack — Ir para o início'
-                    : isEs
-                      ? 'PDFBlack — Ir al inicio'
-                      : 'PDFBlack — Go to homepage'
-              }
+              aria-label={isEs ? 'PDFBlack — Ir al inicio' : 'PDFBlack — Go to homepage'}
             >
               <motion.div
                 whileHover={{ scale: 1.02 }}
@@ -195,331 +155,115 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             {/* MENÚ DE NAVEGACIÓN */}
             <nav
               className="hidden lg:flex items-center gap-4 xl:gap-6 font-mono text-xs"
-              aria-label={
-                isZh
-                  ? '主导航'
-                  : isPt
-                    ? 'Navegação principal'
-                    : isEs
-                      ? 'Navegación principal'
-                      : 'Main navigation'
-              }
+              aria-label={isEs ? 'Navegación principal' : 'Main navigation'}
             >
               <DropdownMenu
-                title={
-                  isZh
-                    ? '01 / 编辑'
-                    : isFr
-                      ? '01 / ÉDITER'
-                      : isPt
-                        ? '01 / EDITAR'
-                        : isEs
-                          ? '01 / EDITAR'
-                          : '01 / EDIT'
-                }
+                title={isEs ? '01 / EDITAR' : '01 / EDIT'}
                 basePath="/editar"
                 items={[
                   {
-                    label: isZh
-                      ? '编辑文本与图片'
-                      : isFr
-                        ? 'Modifier Texte & Images'
-                        : isPt
-                          ? 'Editar Texto e Imagens'
-                          : isEs
-                            ? 'Editar Texto e Imágenes'
-                            : 'Edit Text & Images',
+                    label: isEs ? 'Editar Texto e Imágenes' : 'Edit Text & Images',
                     path: '/editar/texto',
                   },
                   {
-                    label: isZh
-                      ? '添加页码'
-                      : isFr
-                        ? 'Numéroter les Pages'
-                        : isPt
-                          ? 'Numerar Páginas (Foliação)'
-                          : isEs
-                            ? 'Poner Números a Páginas (Foliado)'
-                            : 'Add Page Numbers',
+                    label: isEs ? 'Poner Números a Páginas (Foliado)' : 'Add Page Numbers',
                     path: '/editar/foliar',
                   },
                   {
-                    label: isZh
-                      ? '添加水印'
-                      : isFr
-                        ? 'Ajouter Filigrane'
-                        : isPt
-                          ? 'Marca-d’água no PDF'
-                          : isEs
-                            ? 'Poner Sello de Agua'
-                            : 'Add Watermark',
+                    label: isEs ? 'Poner Sello de Agua' : 'Add Watermark',
                     path: '/editar/marca-agua',
                   },
                   {
-                    label: isZh
-                      ? '移除水印'
-                      : isFr
-                        ? 'Supprimer Filigrane'
-                        : isPt
-                          ? 'Remover Marca-d’água'
-                          : isEs
-                            ? 'Quitar Sello de Agua'
-                            : 'Remove Watermark',
+                    label: isEs ? 'Quitar Sello de Agua' : 'Remove Watermark',
                     path: '/editar/quitar-marca-agua',
                   },
                   {
-                    label: isZh
-                      ? 'PDF 签名'
-                      : isFr
-                        ? 'Signer un PDF'
-                        : isPt
-                          ? 'Assinar PDF Online'
-                          : isEs
-                            ? 'Firmar PDF'
-                            : 'Sign PDF',
+                    label: isEs ? 'Firmar PDF' : 'Sign PDF',
                     path: '/editar/firmar',
                   },
                   {
-                    label: isZh
-                      ? 'OCR 文字识别'
-                      : isFr
-                        ? 'OCR PDF (Texte Recherchable)'
-                        : isPt
-                          ? 'OCR PDF (Texto Pesquisável)'
-                          : isEs
-                            ? 'OCR PDF (Texto Seleccionable)'
-                            : 'OCR PDF (Searchable Text)',
+                    label: isEs ? 'OCR PDF (Texto Seleccionable)' : 'OCR PDF (Searchable Text)',
                     path: '/editar/ocr',
                   },
                 ]}
               />
               <DropdownMenu
-                title={
-                  isZh
-                    ? '02 / 排列'
-                    : isFr
-                      ? '02 / ORGANISER'
-                      : isPt
-                        ? '02 / ORGANIZAR'
-                        : isEs
-                          ? '02 / ORGANIZAR'
-                          : '02 / ORGANIZE'
-                }
+                title={isEs ? '02 / ORGANIZAR' : '02 / ORGANIZE'}
                 basePath="/organizar"
                 items={[
                   {
-                    label: isZh
-                      ? '合并 PDF'
-                      : isFr
-                        ? 'Fusionner PDF'
-                        : isPt
-                          ? 'Juntar PDF'
-                          : isEs
-                            ? 'Unir PDF'
-                            : 'Merge PDF',
+                    label: isEs ? 'Unir PDF' : 'Merge PDF',
                     path: '/organizar/unir',
                   },
                   {
-                    label: isZh
-                      ? '拆分 PDF'
-                      : isFr
-                        ? 'Diviser PDF'
-                        : isPt
-                          ? 'Dividir PDF'
-                          : isEs
-                            ? 'Dividir PDF'
-                            : 'Split PDF',
+                    label: isEs ? 'Dividir PDF' : 'Split PDF',
                     path: '/organizar/dividir',
                   },
                   {
-                    label: isZh
-                      ? '删除页面'
-                      : isFr
-                        ? 'Supprimer des Pages'
-                        : isPt
-                          ? 'Excluir Páginas'
-                          : isEs
-                            ? 'Eliminar Páginas'
-                            : 'Delete Pages',
+                    label: isEs ? 'Eliminar Páginas' : 'Delete Pages',
                     path: '/organizar/eliminar',
                   },
                   {
-                    label: isZh
-                      ? '重新排序'
-                      : isFr
-                        ? 'Organiser les Pages'
-                        : isPt
-                          ? 'Organizar Páginas'
-                          : isEs
-                            ? 'Ordenar PDF'
-                            : 'Reorder PDF',
+                    label: isEs ? 'Ordenar PDF' : 'Reorder PDF',
                     path: '/organizar/reordenar',
                   },
                   {
-                    label: isZh
-                      ? '旋转 PDF'
-                      : isFr
-                        ? 'Pivoter PDF'
-                        : isPt
-                          ? 'Girar PDF'
-                          : isEs
-                            ? 'Rotar PDF'
-                            : 'Rotate PDF',
+                    label: isEs ? 'Rotar PDF' : 'Rotate PDF',
                     path: '/organizar/rotar',
                   },
                   {
-                    label: isZh
-                      ? '裁剪 PDF'
-                      : isFr
-                        ? 'Recadrer PDF'
-                        : isPt
-                          ? 'Recortar PDF'
-                          : isEs
-                            ? 'Recortar PDF'
-                            : 'Crop PDF',
+                    label: isEs ? 'Recortar PDF' : 'Crop PDF',
                     path: '/organizar/recortar',
                   },
                 ]}
               />
               <DropdownMenu
-                title={
-                  isZh
-                    ? '03 / 转换'
-                    : isFr
-                      ? '03 / CONVERTIR'
-                      : isPt
-                        ? '03 / CONVERTER'
-                        : isEs
-                          ? '03 / CONVERTIR'
-                          : '03 / CONVERT'
-                }
+                title={isEs ? '03 / CONVERTIR' : '03 / CONVERT'}
                 basePath="/convertir"
                 items={[
                   { label: 'PDF ↔ Word', path: '/convertir/pdf-word' },
                   { label: 'PDF ↔ Excel', path: '/convertir/pdf-excel' },
                   { label: 'PDF ↔ PowerPoint', path: '/convertir/pdf-powerpoint' },
                   {
-                    label: isZh
-                      ? 'PDF ↔ JPG / 图片'
-                      : isFr
-                        ? 'PDF ↔ JPG / Image'
-                        : isPt
-                          ? 'PDF ↔ JPG / Imagem'
-                          : isEs
-                            ? 'PDF ↔ JPG / Imagen'
-                            : 'PDF ↔ JPG / Image',
+                    label: isEs ? 'PDF ↔ JPG / Imagen' : 'PDF ↔ JPG / Image',
                     path: '/convertir/pdf-jpg',
                   },
                   {
-                    label: isZh
-                      ? 'PDF ↔ 黑白 / 灰度'
-                      : isFr
-                        ? 'PDF ↔ Noir et Blanc'
-                        : isPt
-                          ? 'PDF ↔ Preto e Branco'
-                          : isEs
-                            ? 'PDF ↔ Blanco y Negro'
-                            : 'PDF ↔ Black & White',
+                    label: isEs ? 'PDF ↔ Blanco y Negro' : 'PDF ↔ Black & White',
                     path: '/convertir/pdf-blanco-negro',
                   },
                   {
-                    label: isZh
-                      ? 'PDF ↔ 纯文本'
-                      : isFr
-                        ? 'PDF ↔ Texte'
-                        : isPt
-                          ? 'PDF ↔ Texto'
-                          : isEs
-                            ? 'PDF ↔ Texto'
-                            : 'PDF ↔ Text',
+                    label: isEs ? 'PDF ↔ Texto' : 'PDF ↔ Text',
                     path: '/convertir/pdf-texto',
                   },
                 ]}
               />
               <DropdownMenu
-                title={
-                  isZh
-                    ? '04 / 优化'
-                    : isFr
-                      ? '04 / OPTIMISER'
-                      : isPt
-                        ? '04 / OTIMIZAR'
-                        : isEs
-                          ? '04 / OPTIMIZAR'
-                          : '04 / OPTIMIZE'
-                }
+                title={isEs ? '04 / OPTIMIZAR' : '04 / OPTIMIZE'}
                 basePath="/optimizar"
                 items={[
                   {
-                    label: isZh
-                      ? '压缩 PDF'
-                      : isFr
-                        ? 'Compresser PDF'
-                        : isPt
-                          ? 'Comprimir PDF'
-                          : isEs
-                            ? 'Comprimir PDF'
-                            : 'Compress PDF',
+                    label: isEs ? 'Comprimir PDF' : 'Compress PDF',
                     path: '/optimizar/comprimir',
                   },
                   {
-                    label: isZh
-                      ? '修复 PDF'
-                      : isFr
-                        ? 'Réparer PDF'
-                        : isPt
-                          ? 'Reparar PDF'
-                          : isEs
-                            ? 'Reparar PDF'
-                            : 'Repair PDF',
+                    label: isEs ? 'Reparar PDF' : 'Repair PDF',
                     path: '/optimizar/reparar',
                   },
                   {
-                    label: isZh
-                      ? '解密 PDF'
-                      : isFr
-                        ? 'Déverrouiller PDF'
-                        : isPt
-                          ? 'Desbloquear PDF'
-                          : isEs
-                            ? 'Desbloquear PDF'
-                            : 'Unlock PDF',
+                    label: isEs ? 'Desbloquear PDF' : 'Unlock PDF',
                     path: '/optimizar/desbloquear',
                   },
                   {
-                    label: isZh
-                      ? '加密 PDF'
-                      : isFr
-                        ? 'Protéger PDF'
-                        : isPt
-                          ? 'Proteger PDF'
-                          : isEs
-                            ? 'Proteger PDF'
-                            : 'Protect PDF',
+                    label: isEs ? 'Proteger PDF' : 'Protect PDF',
                     path: '/optimizar/proteger',
                   },
                   {
-                    label: isZh
-                      ? '涂黑遮蔽'
-                      : isFr
-                        ? 'Censurer PDF'
-                        : isPt
-                          ? 'Ocultar Texto / Censurar'
-                          : isEs
-                            ? 'Censurar PDF'
-                            : 'Redact PDF',
+                    label: isEs ? 'Censurar PDF' : 'Redact PDF',
                     path: '/optimizar/censurar',
                   },
                   {
-                    label: isZh
-                      ? '对比 PDF'
-                      : isFr
-                        ? 'Comparer PDF'
-                        : isPt
-                          ? 'Comparar PDFs'
-                          : isEs
-                            ? 'Comparar PDF'
-                            : 'Compare PDF',
+                    label: isEs ? 'Comparar PDF' : 'Compare PDF',
                     path: '/optimizar/comparar',
                   },
                 ]}
@@ -530,39 +274,20 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div
               className="flex items-center gap-3 font-mono"
               role="toolbar"
-              aria-label={
-                isFr
-                  ? 'Actions utilisateur'
-                  : isPt
-                    ? 'Ações do usuário'
-                    : isEs
-                      ? 'Acciones de usuario'
-                      : 'User actions'
-              }
+              aria-label={isEs ? 'Acciones de usuario' : 'User actions'}
             >
               <AnimatePresence mode="wait">
                 {!isHome && (
-                  <Link
-                    key="home-nav-link"
-                    href={isPtRoute ? '/pt' : isFrRoute ? '/fr' : isEnRoute ? '/en' : '/'}
-                  >
+                  <Link key="home-nav-link" href={isEnRoute ? '/en' : '/'}>
                     <motion.button
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       className="hidden sm:flex items-center gap-2 text-xs font-semibold text-zinc-200 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 px-3.5 py-1.5 rounded-full transition-all whitespace-nowrap cursor-pointer"
-                      aria-label={
-                        isFr
-                          ? 'Accueil'
-                          : isPt
-                            ? 'Voltar ao início'
-                            : isEs
-                              ? 'Volver al inicio'
-                              : 'Back to home'
-                      }
+                      aria-label={isEs ? 'Volver al inicio' : 'Back to home'}
                     >
                       <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />{' '}
-                      {isFr ? 'ACCUEIL' : isPt ? 'INÍCIO' : isEs ? 'INICIO' : 'HOME'}
+                      {isEs ? 'INICIO' : 'HOME'}
                     </motion.button>
                   </Link>
                 )}
@@ -580,15 +305,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                   } hover:border-zinc-500 px-3 py-1.5 rounded-full font-mono text-xs font-bold transition-all shadow-sm cursor-pointer select-none`}
                   aria-haspopup="true"
                   aria-expanded={isLangMenuOpen}
-                  aria-label={
-                    isFr
-                      ? 'Sélectionner la langue'
-                      : isPt
-                        ? 'Selecionar idioma'
-                        : isEs
-                          ? 'Seleccionar idioma'
-                          : 'Select language'
-                  }
+                  aria-label={isEs ? 'Seleccionar idioma' : 'Select language'}
                 >
                   <Globe className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                   <span className="text-xs uppercase">{currentLanguage.short}</span>
@@ -610,15 +327,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                       className="absolute right-0 top-full mt-2 w-48 sm:w-52 bg-[#0d0d12]/95 border border-zinc-700/80 rounded-2xl p-1.5 flex flex-col gap-1 shadow-2xl backdrop-blur-xl z-50 font-mono"
                       role="menu"
                       aria-orientation="vertical"
-                      aria-label={
-                        isFr
-                          ? 'Menu des langues'
-                          : isPt
-                            ? 'Menu de idiomas'
-                            : isEs
-                              ? 'Menú de idiomas'
-                              : 'Language menu'
-                      }
+                      aria-label={isEs ? 'Menú de idiomas' : 'Language menu'}
                     >
                       {languages.map((item) => {
                         const isSelected = currentLangCode === item.code;
@@ -669,25 +378,17 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                   <button
                     onClick={() => {
                       const confirmed = confirm(
-                        isFr
-                          ? `Se déconnecter de ${currentUser.email} ?`
-                          : isPt
-                            ? `Sair de ${currentUser.email}?`
-                            : isEs
-                              ? `¿Cerrar sesión de ${currentUser.email}?`
-                              : `Log out from ${currentUser.email}?`,
+                        isEs
+                          ? `¿Cerrar sesión de ${currentUser.email}?`
+                          : `Log out from ${currentUser.email}?`,
                       );
                       if (confirmed) logout();
                     }}
                     className="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 px-3.5 py-1.5 rounded-full text-xs font-mono transition-all group"
                     aria-label={
-                      isFr
-                        ? `Se déconnecter de ${currentUser.email}`
-                        : isPt
-                          ? `Sair de ${currentUser.email}`
-                          : isEs
-                            ? `Cerrar sesión de ${currentUser.email}`
-                            : `Log out from ${currentUser.email}`
+                      isEs
+                        ? `Cerrar sesión de ${currentUser.email}`
+                        : `Log out from ${currentUser.email}`
                     }
                   >
                     <div
@@ -711,18 +412,10 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                   whileTap={{ scale: 0.98 }}
                   onClick={() => setIsAuthModalOpen(true)}
                   className="flex items-center gap-2 bg-white text-black hover:bg-zinc-200 px-4 py-1.5 rounded-full font-sans font-bold text-xs transition-all shadow-md whitespace-nowrap flex-shrink-0 cursor-pointer"
-                  aria-label={
-                    isFr
-                      ? 'Ouvrir le formulaire d’inscription'
-                      : isPt
-                        ? 'Abrir formulário de cadastro'
-                        : isEs
-                          ? 'Abrir formulario de registro'
-                          : 'Open sign up form'
-                  }
+                  aria-label={isEs ? 'Abrir formulario de registro' : 'Open sign up form'}
                 >
                   <User className="w-3.5 h-3.5 text-black" aria-hidden="true" />
-                  {isFr ? 'INSCRIPTION' : isPt ? 'CADASTRO' : isEs ? 'REGISTRO' : 'SIGN UP'}
+                  {isEs ? 'REGISTRO' : 'SIGN UP'}
                 </motion.button>
               )}
             </div>
@@ -765,7 +458,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div>
               <div className="font-mono font-bold text-white tracking-wider uppercase mb-3 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                {isFr ? 'Modifier PDF' : isPt ? 'Editar PDF' : isEs ? 'Editar PDF' : 'Edit PDF'}
+                {isEs ? 'Editar PDF' : 'Edit PDF'}
               </div>
               <ul className="space-y-2 text-zinc-400 font-sans">
                 <li>
@@ -773,13 +466,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/texto')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Modifier Texte et Images'
-                      : isPt
-                        ? 'Editar Texto e Imagens'
-                        : isEs
-                          ? 'Editar Texto e Imágenes'
-                          : 'Edit Text & Images'}
+                    {isEs ? 'Editar Texto e Imágenes' : 'Edit Text & Images'}
                   </Link>
                 </li>
                 <li>
@@ -787,13 +474,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/foliar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Numéroter les Pages'
-                      : isPt
-                        ? 'Numerar Páginas (Foliação)'
-                        : isEs
-                          ? 'Foliar PDF (Páginas)'
-                          : 'Add Page Numbers'}
+                    {isEs ? 'Foliar PDF (Páginas)' : 'Add Page Numbers'}
                   </Link>
                 </li>
                 <li>
@@ -801,13 +482,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/marca-agua')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Ajouter Filigrane'
-                      : isPt
-                        ? 'Adicionar Marca-d’água'
-                        : isEs
-                          ? 'Poner Marca de Agua'
-                          : 'Add Watermark'}
+                    {isEs ? 'Poner Marca de Agua' : 'Add Watermark'}
                   </Link>
                 </li>
                 <li>
@@ -815,13 +490,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/quitar-marca-agua')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Supprimer Filigrane'
-                      : isPt
-                        ? 'Remover Marca-d’água'
-                        : isEs
-                          ? 'Quitar Marca de Agua'
-                          : 'Remove Watermark'}
+                    {isEs ? 'Quitar Marca de Agua' : 'Remove Watermark'}
                   </Link>
                 </li>
                 <li>
@@ -829,7 +498,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/firmar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr ? 'Signer PDF' : isPt ? 'Assinar PDF' : isEs ? 'Firmar PDF' : 'Sign PDF'}
+                    {isEs ? 'Firmar PDF' : 'Sign PDF'}
                   </Link>
                 </li>
                 <li>
@@ -837,13 +506,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/editar/ocr')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'OCR (Reconnaissance de Texte)'
-                      : isPt
-                        ? 'OCR (Texto Pesquisável)'
-                        : isEs
-                          ? 'OCR (Reconocer Texto)'
-                          : 'OCR Searchable PDF'}
+                    {isEs ? 'OCR (Reconocer Texto)' : 'OCR Searchable PDF'}
                   </Link>
                 </li>
               </ul>
@@ -853,13 +516,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div>
               <div className="font-mono font-bold text-white tracking-wider uppercase mb-3 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                {isFr
-                  ? 'Organiser PDF'
-                  : isPt
-                    ? 'Organizar PDF'
-                    : isEs
-                      ? 'Organizar PDF'
-                      : 'Organize PDF'}
+                {isEs ? 'Organizar PDF' : 'Organize PDF'}
               </div>
               <ul className="space-y-2 text-zinc-400 font-sans">
                 <li>
@@ -867,7 +524,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/unir')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr ? 'Fusionner PDF' : isPt ? 'Juntar PDF' : isEs ? 'Unir PDF' : 'Merge PDF'}
+                    {isEs ? 'Unir PDF' : 'Merge PDF'}
                   </Link>
                 </li>
                 <li>
@@ -875,13 +532,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/dividir')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Diviser PDF'
-                      : isPt
-                        ? 'Dividir PDF'
-                        : isEs
-                          ? 'Dividir PDF'
-                          : 'Split PDF'}
+                    {isEs ? 'Dividir PDF' : 'Split PDF'}
                   </Link>
                 </li>
                 <li>
@@ -889,13 +540,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/eliminar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Supprimer des Pages'
-                      : isPt
-                        ? 'Excluir Páginas'
-                        : isEs
-                          ? 'Eliminar Páginas'
-                          : 'Delete Pages'}
+                    {isEs ? 'Eliminar Páginas' : 'Delete Pages'}
                   </Link>
                 </li>
                 <li>
@@ -903,13 +548,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/reordenar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Réorganiser les Pages'
-                      : isPt
-                        ? 'Organizar Páginas'
-                        : isEs
-                          ? 'Ordenar Páginas'
-                          : 'Reorder Pages'}
+                    {isEs ? 'Ordenar Páginas' : 'Reorder Pages'}
                   </Link>
                 </li>
                 <li>
@@ -917,7 +556,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/rotar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr ? 'Pivoter PDF' : isPt ? 'Girar PDF' : isEs ? 'Rotar PDF' : 'Rotate PDF'}
+                    {isEs ? 'Rotar PDF' : 'Rotate PDF'}
                   </Link>
                 </li>
                 <li>
@@ -925,13 +564,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/organizar/recortar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Rogner PDF'
-                      : isPt
-                        ? 'Recortar PDF'
-                        : isEs
-                          ? 'Recortar PDF'
-                          : 'Crop PDF'}
+                    {isEs ? 'Recortar PDF' : 'Crop PDF'}
                   </Link>
                 </li>
               </ul>
@@ -941,13 +574,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div>
               <div className="font-mono font-bold text-white tracking-wider uppercase mb-3 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                {isFr
-                  ? 'Optimiser PDF'
-                  : isPt
-                    ? 'Otimizar PDF'
-                    : isEs
-                      ? 'Optimizar PDF'
-                      : 'Optimize PDF'}
+                {isEs ? 'Optimizar PDF' : 'Optimize PDF'}
               </div>
               <ul className="space-y-2 text-zinc-400 font-sans">
                 <li>
@@ -955,13 +582,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/comprimir')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Compresser PDF'
-                      : isPt
-                        ? 'Comprimir PDF'
-                        : isEs
-                          ? 'Comprimir PDF'
-                          : 'Compress PDF'}
+                    {isEs ? 'Comprimir PDF' : 'Compress PDF'}
                   </Link>
                 </li>
                 <li>
@@ -969,13 +590,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/reparar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Réparer PDF'
-                      : isPt
-                        ? 'Reparar PDF'
-                        : isEs
-                          ? 'Reparar PDF'
-                          : 'Repair PDF'}
+                    {isEs ? 'Reparar PDF' : 'Repair PDF'}
                   </Link>
                 </li>
                 <li>
@@ -983,13 +598,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/proteger')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Protéger PDF'
-                      : isPt
-                        ? 'Proteger PDF'
-                        : isEs
-                          ? 'Proteger PDF'
-                          : 'Protect PDF'}
+                    {isEs ? 'Proteger PDF' : 'Protect PDF'}
                   </Link>
                 </li>
                 <li>
@@ -997,13 +606,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/desbloquear')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Déverrouiller PDF'
-                      : isPt
-                        ? 'Desbloquear PDF'
-                        : isEs
-                          ? 'Desbloquear PDF'
-                          : 'Unlock PDF'}
+                    {isEs ? 'Desbloquear PDF' : 'Unlock PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1011,13 +614,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/censurar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Censurer PDF'
-                      : isPt
-                        ? 'Ocultar Texto / Tarjar'
-                        : isEs
-                          ? 'Censurar PDF'
-                          : 'Redact PDF'}
+                    {isEs ? 'Censurar PDF' : 'Redact PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1025,13 +622,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/optimizar/comparar')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Comparer PDFs'
-                      : isPt
-                        ? 'Comparar PDFs'
-                        : isEs
-                          ? 'Comparar PDFs'
-                          : 'Compare PDFs'}
+                    {isEs ? 'Comparar PDFs' : 'Compare PDFs'}
                   </Link>
                 </li>
               </ul>
@@ -1041,13 +632,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div>
               <div className="font-mono font-bold text-white tracking-wider uppercase mb-3 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                {isFr
-                  ? 'Convertir en PDF'
-                  : isPt
-                    ? 'Converter para PDF'
-                    : isEs
-                      ? 'Convertir a PDF'
-                      : 'Convert to PDF'}
+                {isEs ? 'Convertir a PDF' : 'Convert to PDF'}
               </div>
               <ul className="space-y-2 text-zinc-400 font-sans">
                 <li>
@@ -1055,13 +640,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/word-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Word en PDF'
-                      : isPt
-                        ? 'Word para PDF'
-                        : isEs
-                          ? 'Word a PDF'
-                          : 'Word to PDF'}
+                    {isEs ? 'Word a PDF' : 'Word to PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1069,13 +648,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/excel-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Excel en PDF'
-                      : isPt
-                        ? 'Excel para PDF'
-                        : isEs
-                          ? 'Excel a PDF'
-                          : 'Excel to PDF'}
+                    {isEs ? 'Excel a PDF' : 'Excel to PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1083,13 +656,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/powerpoint-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PowerPoint en PDF'
-                      : isPt
-                        ? 'PowerPoint para PDF'
-                        : isEs
-                          ? 'PowerPoint a PDF'
-                          : 'PowerPoint to PDF'}
+                    {isEs ? 'PowerPoint a PDF' : 'PowerPoint to PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1097,13 +664,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/jpg-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'JPG / Image en PDF'
-                      : isPt
-                        ? 'JPG / Imagem para PDF'
-                        : isEs
-                          ? 'JPG / Imagen a PDF'
-                          : 'JPG to PDF'}
+                    {isEs ? 'JPG / Imagen a PDF' : 'JPG to PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1111,13 +672,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/html-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'HTML en PDF'
-                      : isPt
-                        ? 'HTML para PDF'
-                        : isEs
-                          ? 'HTML a PDF'
-                          : 'HTML to PDF'}
+                    {isEs ? 'HTML a PDF' : 'HTML to PDF'}
                   </Link>
                 </li>
                 <li>
@@ -1125,13 +680,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/texto-pdf')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'Texte TXT en PDF'
-                      : isPt
-                        ? 'Texto TXT para PDF'
-                        : isEs
-                          ? 'Texto TXT a PDF'
-                          : 'Text to PDF'}
+                    {isEs ? 'Texto TXT a PDF' : 'Text to PDF'}
                   </Link>
                 </li>
               </ul>
@@ -1141,7 +690,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div>
               <div className="font-mono font-bold text-white tracking-wider uppercase mb-3 flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                {isFr ? 'Depuis PDF' : isPt ? 'A partir do PDF' : isEs ? 'Desde PDF' : 'From PDF'}
+                {isEs ? 'Desde PDF' : 'From PDF'}
               </div>
               <ul className="space-y-2 text-zinc-400 font-sans">
                 <li>
@@ -1149,13 +698,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-word')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en Word (DOCX)'
-                      : isPt
-                        ? 'PDF para Word (DOCX)'
-                        : isEs
-                          ? 'PDF a Word (DOCX)'
-                          : 'PDF to Word'}
+                    {isEs ? 'PDF a Word (DOCX)' : 'PDF to Word'}
                   </Link>
                 </li>
                 <li>
@@ -1163,13 +706,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-excel')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en Excel (XLSX)'
-                      : isPt
-                        ? 'PDF para Excel (XLSX)'
-                        : isEs
-                          ? 'PDF a Excel (XLSX)'
-                          : 'PDF to Excel'}
+                    {isEs ? 'PDF a Excel (XLSX)' : 'PDF to Excel'}
                   </Link>
                 </li>
                 <li>
@@ -1177,13 +714,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-powerpoint')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en PowerPoint'
-                      : isPt
-                        ? 'PDF para PowerPoint'
-                        : isEs
-                          ? 'PDF a PowerPoint'
-                          : 'PDF to PowerPoint'}
+                    {isEs ? 'PDF a PowerPoint' : 'PDF to PowerPoint'}
                   </Link>
                 </li>
                 <li>
@@ -1191,13 +722,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-jpg')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en JPG / PNG'
-                      : isPt
-                        ? 'PDF para JPG / PNG'
-                        : isEs
-                          ? 'PDF a JPG / PNG'
-                          : 'PDF to JPG'}
+                    {isEs ? 'PDF a JPG / PNG' : 'PDF to JPG'}
                   </Link>
                 </li>
                 <li>
@@ -1205,13 +730,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-blanco-negro')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en Noir et Blanc'
-                      : isPt
-                        ? 'PDF para Preto e Branco'
-                        : isEs
-                          ? 'PDF a Blanco y Negro'
-                          : 'PDF to Black & White'}
+                    {isEs ? 'PDF a Blanco y Negro' : 'PDF to Black & White'}
                   </Link>
                 </li>
                 <li>
@@ -1219,13 +738,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                     href={getNavUrl('/convertir/pdf-texto')}
                     className="hover:text-white transition-colors"
                   >
-                    {isFr
-                      ? 'PDF en Texte Brut'
-                      : isPt
-                        ? 'PDF para Texto Puro'
-                        : isEs
-                          ? 'PDF a Texto Plano'
-                          : 'PDF to Text'}
+                    {isEs ? 'PDF a Texto Plano' : 'PDF to Text'}
                   </Link>
                 </li>
               </ul>
@@ -1235,18 +748,10 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
           {/* BARRA INFERIOR DE LEGALIDAD & COPYRIGHT */}
           <div className="pt-8 flex flex-col md:flex-row justify-between items-center gap-6 font-mono text-xs">
             <Link
-              href={isPtRoute ? '/pt' : isFrRoute ? '/fr' : isEnRoute ? '/en' : '/'}
+              href={isEnRoute ? '/en' : '/'}
               onClick={handleLogoClick}
               className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
-              aria-label={
-                isFr
-                  ? 'PDFBlack — Accueil'
-                  : isPt
-                    ? 'PDFBlack — Ir para o início'
-                    : isEs
-                      ? 'PDFBlack — Ir al inicio'
-                      : 'PDFBlack — Go to homepage'
-              }
+              aria-label={isEs ? 'PDFBlack — Ir al inicio' : 'PDFBlack — Go to homepage'}
             >
               <Spade className="w-4 h-4 text-white" fill="currentColor" aria-hidden="true" />
               <span className="text-zinc-400 font-medium">
@@ -1257,59 +762,33 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
             <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px]">
               <ShieldCheck className="w-3.5 h-3.5 text-white" aria-hidden="true" />
               <span>
-                {isFr
-                  ? 'MOTEUR : TRAITEMENT 100% LOCAL DANS LE NAVIGATEUR (RGPD)'
-                  : isPt
-                    ? 'MOTOR: PROCESSAMENTO 100% LOCAL NO NAVEGADOR (LGPD)'
-                    : isEs
-                      ? 'MOTOR: PROCESAMIENTO 100% LOCAL EN NAVEGADOR'
-                      : 'ENGINE: 100% LOCAL BROWSER PROCESSING'}
+                {isEs
+                  ? 'MOTOR: PROCESAMIENTO 100% LOCAL EN NAVEGADOR'
+                  : 'ENGINE: 100% LOCAL BROWSER PROCESSING'}
               </span>
             </div>
 
             <nav
               className="flex flex-wrap items-center gap-4 sm:gap-5 text-zinc-400"
-              aria-label={
-                isFr
-                  ? 'Liens légaux et comparatifs'
-                  : isPt
-                    ? 'Links legais e comparativas'
-                    : isEs
-                      ? 'Enlaces legales y comparativas'
-                      : 'Legal and comparison links'
-              }
+              aria-label={isEs ? 'Enlaces legales y comparativas' : 'Legal and comparison links'}
             >
               <Link
-                href={
-                  isFrRoute
-                    ? '/fr/solutions'
-                    : isPtRoute
-                      ? '/pt/solutions'
-                      : isEnRoute
-                        ? '/en/solutions'
-                        : '/soluciones'
-                }
+                href={isEnRoute ? '/en/solutions' : '/soluciones'}
                 className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
               >
-                {isFr ? 'Solutions' : isPt ? 'Soluções' : isEs ? 'Soluciones' : 'Solutions'}
+                {isEs ? 'Soluciones' : 'Solutions'}
               </Link>
               <Link
-                href={isFrRoute ? '/fr/industries' : isEnRoute ? '/en/industries' : '/industrias'}
+                href={isEnRoute ? '/en/industries' : '/industrias'}
                 className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
               >
-                {isFr ? 'Industries' : isPt ? 'Indústrias' : isEs ? 'Industrias' : 'Industries'}
+                {isEs ? 'Industrias' : 'Industries'}
               </Link>
               <Link
-                href={isFrRoute ? '/fr/glossary' : isEnRoute ? '/en/glossary' : '/glosario'}
+                href={isEnRoute ? '/en/glossary' : '/glosario'}
                 className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
               >
-                {isFr
-                  ? 'Glossaire Technique'
-                  : isPt
-                    ? 'Glossário Técnico'
-                    : isEs
-                      ? 'Glosario Técnico'
-                      : 'Technical Glossary'}
+                {isEs ? 'Glosario Técnico' : 'Technical Glossary'}
               </Link>
               <Link
                 href={
@@ -1348,16 +827,16 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                 Alt. Smallpdf
               </Link>
               <Link
-                href={isFrRoute ? '/fr/privacy' : isEnRoute ? '/en/privacy' : '/privacidad'}
+                href={isEnRoute ? '/en/privacy' : '/privacidad'}
                 className="hover:text-white transition-colors"
               >
-                {isFr ? 'Confidentialité' : isPt ? 'Privacidade' : isEs ? 'Privacidad' : 'Privacy'}
+                {isEs ? 'Privacidad' : 'Privacy'}
               </Link>
               <Link
-                href={isFrRoute ? '/fr/terms' : isEnRoute ? '/en/terms' : '/terminos'}
+                href={isEnRoute ? '/en/terms' : '/terminos'}
                 className="hover:text-white transition-colors"
               >
-                {isFr ? 'Conditions' : isPt ? 'Termos' : isEs ? 'Términos' : 'Terms'}
+                {isEs ? 'Términos' : 'Terms'}
               </Link>
               <Link
                 href={isEnRoute ? '/en/dpa' : '/dpa'}
@@ -1366,30 +845,22 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                 DPA (GDPR)
               </Link>
               <Link
-                href={isFrRoute ? '/fr/faq' : isEnRoute ? '/en/faq' : '/faq'}
+                href={isEnRoute ? '/en/faq' : '/faq'}
                 className="hover:text-white transition-colors"
               >
                 FAQ
               </Link>
               <Link
-                href={isFrRoute ? '/fr/contact' : isEnRoute ? '/en/contact' : '/contacto'}
+                href={isEnRoute ? '/en/contact' : '/contacto'}
                 className="hover:text-white transition-colors"
               >
-                {isFr ? 'Contact' : isPt ? 'Contato' : isEs ? 'Contacto' : 'Contact'}
+                {isEs ? 'Contacto' : 'Contact'}
               </Link>
               <Link
-                href={
-                  isFrRoute ? '/fr/legal-notice' : isEnRoute ? '/en/legal-notice' : '/aviso-legal'
-                }
+                href={isEnRoute ? '/en/legal-notice' : '/aviso-legal'}
                 className="hover:text-white transition-colors"
               >
-                {isFr
-                  ? 'Mentions Légales'
-                  : isPt
-                    ? 'Aviso Legal'
-                    : isEs
-                      ? 'Aviso Legal'
-                      : 'Legal Notice'}
+                {isEs ? 'Aviso Legal' : 'Legal Notice'}
               </Link>
             </nav>
           </div>
@@ -1415,15 +886,7 @@ function DropdownMenu({
 }) {
   const pathname = usePathname();
   const isEn = pathname?.startsWith('/en');
-  const isPt = pathname?.startsWith('/pt');
-  const isFr = pathname?.startsWith('/fr');
-  const resolvedBasePath = isFr
-    ? getFrenchUrlForSpanish(basePath)
-    : isPt
-      ? getPortugueseUrlForSpanish(basePath)
-      : isEn
-        ? getEnglishUrlForSpanish(basePath)
-        : basePath;
+  const resolvedBasePath = isEn ? getEnglishUrlForSpanish(basePath) : basePath;
   const isActive = pathname.startsWith(resolvedBasePath) || pathname.startsWith(basePath);
 
   return (
@@ -1455,13 +918,7 @@ function DropdownMenu({
       >
         <div className="bg-[#0d0d12] border border-zinc-700 rounded-2xl p-2 flex flex-col gap-1 shadow-2xl backdrop-blur-xl">
           {items.map((item, idx) => {
-            const resolvedPath = isFr
-              ? getFrenchUrlForSpanish(item.path)
-              : isPt
-                ? getPortugueseUrlForSpanish(item.path)
-                : isEn
-                  ? getEnglishUrlForSpanish(item.path)
-                  : item.path;
+            const resolvedPath = isEn ? getEnglishUrlForSpanish(item.path) : item.path;
             const isItemActive = pathname === resolvedPath;
             return (
               <Link

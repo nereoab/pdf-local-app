@@ -22,6 +22,7 @@ import {
 import { useLanguage } from '@/context/LanguageContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
+import { useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 
 const PdfEditor = dynamic(() => import('@/components/PdfEditor'), {
   ssr: false,
@@ -39,6 +40,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
 
 export default function EditarTextoPage() {
   const { lang } = useLanguage();
+  const isSolution = useIsSolutionRoute();
   const isEs = lang === 'es';
 
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -144,13 +146,6 @@ export default function EditarTextoPage() {
       : 'Professional free online PDF editor: modify existing text, add paragraphs, insert images, logos, and signatures 100% privately in-browser RAM without watermarks.',
     softwareVersion: '5.0',
     screenshot: `${SITE_URL}/og-editar-texto-pdf.png`,
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      reviewCount: '3250',
-      bestRating: '5',
-      worstRating: '1',
-    },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -246,30 +241,36 @@ export default function EditarTextoPage() {
   return (
     <>
       {/* SCHEMAS ESTRUCTURADOS JSON-LD PARA SEO TÉCNICO */}
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
-      />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
-      />
+      {!isSolution && (
+        <>
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+          />
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+          />
+        </>
+      )}
 
       <main className="w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
         {/* H1 SEMÁNTICO PARA MOTORES DE BÚSQUEDA */}
-        <h1 className="sr-only">
-          {isEs
-            ? 'Editar PDF Gratis Online — Modificar Texto e Imágenes en PDF'
-            : 'Edit PDF Free Online — Modify Text & Images in PDF'}
-        </h1>
+        {!isSolution && (
+          <h1 className="sr-only">
+            {isEs
+              ? 'Editar PDF Gratis Online — Modificar Texto e Imágenes en PDF'
+              : 'Edit PDF Free Online — Modify Text & Images in PDF'}
+          </h1>
+        )}
 
         {/* COMPONENTE INTERACTIVO PRINCIPAL */}
         <div className="w-full max-w-7xl">
@@ -629,7 +630,7 @@ export default function EditarTextoPage() {
           </section>
 
           {/* SOLUCIONES LONG-TAIL RELACIONADAS (CLUSTER TEMÁTICO) */}
-          <RelatedLongTailSolutions toolKey="texto" />
+          {!isSolution && <RelatedLongTailSolutions toolKey="texto" />}
 
           {/* ACORDEÓN INTERACTIVO DE PREGUNTAS FRECUENTES (FAQ) */}
           <section className="space-y-6">

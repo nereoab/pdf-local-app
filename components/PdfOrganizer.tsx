@@ -791,10 +791,10 @@ export default function PdfOrganizer() {
                 ? '004 / ORGANIZACIÓN Y SECUENCIACIÓN DE PÁGINAS PDF'
                 : '004 / FULL PDF ORGANIZATION & PAGE BUILDER'}
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <h2 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <LayoutGrid className="w-6 h-6 text-white flex-shrink-0" />
               {isEs ? 'ORGANIZAR PÁGINAS PDF' : 'ORGANIZE PDF PAGES'}
-            </h1>
+            </h2>
           </div>
         </div>
 

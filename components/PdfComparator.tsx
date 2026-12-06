@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   GitCompare,
@@ -953,14 +954,14 @@ export default function PdfComparator() {
             <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
               004 / COMPARACIÓN Y CONTROL DE DIFERENCIAS EN PDF
             </span>
-            <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
+            <ToolPageHeading className="text-lg sm:text-xl md:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5 font-sans uppercase">
               <GitCompare className="w-6 h-6 text-white flex-shrink-0" />
               <span>
                 {isEs
                   ? 'COMPARAR Y DETECTAR DIFERENCIAS EN PDF'
                   : 'COMPARE AND DETECT DIFFERENCES IN PDF'}
               </span>
-            </h1>
+            </ToolPageHeading>
           </div>
         </div>
 

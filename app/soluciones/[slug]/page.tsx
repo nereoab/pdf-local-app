@@ -106,13 +106,6 @@ export default async function LongTailSolutionPage({ params }: PageProps) {
       price: '0',
       priceCurrency: 'USD',
     },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: '4.9',
-      ratingCount: '1340',
-      bestRating: '5',
-      worstRating: '1',
-    },
   };
 
   const breadcrumbSchema = {
@@ -123,7 +116,7 @@ export default async function LongTailSolutionPage({ params }: PageProps) {
         '@type': 'ListItem',
         position: 1,
         name: 'Inicio',
-        item: SITE_URL,
+        item: `${SITE_URL}/es`,
       },
       {
         '@type': 'ListItem',

@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 5
     if: github.event_name == 'pull_request' || github.ref != 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -57,10 +57,10 @@ jobs:
     timeout-minutes: 25
     if: github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -72,7 +72,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PDFBLACK_PROY }}
 
@@ -90,10 +90,10 @@ jobs:
     timeout-minutes: 15
     if: github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Detectar cambios en motor de conversión
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -109,13 +109,13 @@ jobs:
 
       - name: Authenticate to Google Cloud
         if: steps.filter.outputs.converter == 'true' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PDFBLACK_PROY }}
 
       - name: Setup Google Cloud SDK
         if: steps.filter.outputs.converter == 'true' || github.event_name == 'workflow_dispatch'
-        uses: google-github-actions/setup-gcloud@v2
+        uses: google-github-actions/setup-gcloud@v3
 
       - name: Deploy to Cloud Run
         if: steps.filter.outputs.converter == 'true' || github.event_name == 'workflow_dispatch'

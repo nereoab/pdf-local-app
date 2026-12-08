@@ -20,6 +20,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import RelatedLongTailSolutions from '@/components/RelatedLongTailSolutions';
 import { buildFullToolSchemas } from '@/lib/seo-metadata';
 import { useIsSolutionRoute } from '@/components/ToolSeoHelpers';
+import { useUIStore } from '@/store/useUIStore';
 
 const PdfCompressor = dynamic(() => import('@/components/PdfCompressor'), {
   ssr: false,
@@ -34,6 +35,7 @@ const PdfCompressor = dynamic(() => import('@/components/PdfCompressor'), {
 export default function ComprimirPdfPage() {
   const { lang } = useLanguage();
   const isSolution = useIsSolutionRoute();
+  const isHeaderHidden = useUIStore((s) => s.isHeaderHidden);
   const isEs = lang === 'es';
 
   // FAQs calibradas para Posición Cero (Featured Snippet) y PAA
@@ -158,35 +160,37 @@ export default function ComprimirPdfPage() {
       )}
 
       <div className="w-full max-w-7xl space-y-10">
-        {/* ENCABEZADO PRINCIPAL H1 (SEO ON-PAGE & AUTORIDAD DE BÚSQUEDA) */}
-        <div className="w-full text-center space-y-2.5 pt-2 pb-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-xs text-zinc-300 font-sans tracking-wide">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span>
+        {/* ENCABEZADO PRINCIPAL H1 (SEO ON-PAGE & AUTORIDAD DE BÚSQUEDA; se oculta en vista de éxito para evitar recortes visuales) */}
+        {!isHeaderHidden && (
+          <div className="w-full text-center space-y-2.5 pt-2 pb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.05] border border-white/10 text-xs text-zinc-300 font-sans tracking-wide">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+              <span>
+                {isEs
+                  ? '100% Local • Zero-Knowledge • Sin Subir Archivos'
+                  : '100% Client-Side • Zero-Knowledge • No File Upload'}
+              </span>
+            </div>
+            {isSolution ? (
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans">
+                {isEs
+                  ? 'Comprimir PDF Online Gratis — Bajar Peso y Reducir Tamaño de Archivos PDF'
+                  : 'Compress PDF Online Free — Reduce PDF File Size with Zero Quality Loss'}
+              </h2>
+            ) : (
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans">
+                {isEs
+                  ? 'Comprimir PDF Online Gratis — Bajar Peso y Reducir Tamaño de Archivos PDF'
+                  : 'Compress PDF Online Free — Reduce PDF File Size with Zero Quality Loss'}
+              </h1>
+            )}
+            <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto font-sans leading-relaxed">
               {isEs
-                ? '100% Local • Zero-Knowledge • Sin Subir Archivos'
-                : '100% Client-Side • Zero-Knowledge • No File Upload'}
-            </span>
+                ? 'Bájale el peso a tus documentos PDF en segundos directamente en tu navegador. 100% privado en memoria RAM, sin límites de tamaño y sin subir archivos a la nube.'
+                : 'Shrink large PDF documents in seconds directly in your browser. 100% private in client-side RAM, with zero limits and zero server uploads.'}
+            </p>
           </div>
-          {isSolution ? (
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans">
-              {isEs
-                ? 'Comprimir PDF Online Gratis — Bajar Peso y Reducir Tamaño de Archivos PDF'
-                : 'Compress PDF Online Free — Reduce PDF File Size with Zero Quality Loss'}
-            </h2>
-          ) : (
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-sans">
-              {isEs
-                ? 'Comprimir PDF Online Gratis — Bajar Peso y Reducir Tamaño de Archivos PDF'
-                : 'Compress PDF Online Free — Reduce PDF File Size with Zero Quality Loss'}
-            </h1>
-          )}
-          <p className="text-sm sm:text-base text-zinc-400 max-w-2xl mx-auto font-sans leading-relaxed">
-            {isEs
-              ? 'Bájale el peso a tus documentos PDF en segundos directamente en tu navegador. 100% privado en memoria RAM, sin límites de tamaño y sin subir archivos a la nube.'
-              : 'Shrink large PDF documents in seconds directly in your browser. 100% private in client-side RAM, with zero limits and zero server uploads.'}
-          </p>
-        </div>
+        )}
 
         {/* COMPONENTE PRINCIPAL */}
         <PdfCompressor />

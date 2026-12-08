@@ -14,7 +14,6 @@ import {
   ZoomIn,
   ZoomOut,
   SplitSquareVertical,
-  Database,
   Hash,
   Copy,
   CheckCircle2,
@@ -27,6 +26,7 @@ import {
   ArrowLeftRight,
   Sliders,
   Layers,
+  LayoutGrid,
   FileDown,
   Keyboard,
   FileCode,
@@ -38,7 +38,209 @@ import { useUIStore } from '../store/useUIStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import FoliarSuccessView from './FoliarSuccessView';
 import { trackFileLoaded } from '@/lib/analytics';
+import {
+  destroyPdfDocument,
+  loadLocalPdfjsDocument,
+  renderPdfPageToDataUrl,
+} from '@/lib/pdfjs-client';
 import type { CompareResult, CompareOptions, DiffWord } from '../workers/pdf-compare.worker';
+
+interface CompletedComparisonResult {
+  downloadUrl: string;
+  filename: string;
+  fileSize: string;
+  rawBlob?: Blob;
+  globalSimilarityPercent: number;
+  totalRemovals: number;
+  totalAdditions: number;
+  totalUnchanged: number;
+  modifiedPages: number;
+  visualChanges: number;
+  structuralChanges: number;
+  summary: string;
+}
+
+function formatCompareFileSize(bytes: number): string {
+  if (!bytes) return '0 KB';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(1024));
+  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+}
+
+async function buildComparisonPdfReport(
+  result: CompareResult,
+  fileNameA?: string,
+  fileNameB?: string,
+): Promise<CompletedComparisonResult> {
+  const { PDFDocument, rgb, StandardFonts } = await import('pdf-lib');
+  const doc = await PDFDocument.create();
+  let page = doc.addPage([612, 792]);
+  const { height } = page.getSize();
+  const margin = 45;
+  let y = height - margin;
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+  const checkPageBreak = (neededHeight: number) => {
+    if (y - neededHeight < margin) {
+      page = doc.addPage([612, 792]);
+      y = height - margin;
+    }
+  };
+
+  const sanitizeForPdf = (input: string): string => {
+    if (!input) return '';
+    let str = input.replace(/[\r\n\t]+/g, ' ');
+    str = str
+      .replace(/→/g, '->')
+      .replace(/←/g, '<-')
+      .replace(/↔/g, '<->')
+      .replace(/⇒/g, '=>')
+      .replace(/[•●▪]/g, '*')
+      .replace(/[—–]/g, '-')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/≠/g, '!=')
+      .replace(/≤/g, '<=')
+      .replace(/≥/g, '>=')
+      .replace(/±/g, '+/-')
+      .replace(/×/g, 'x')
+      .replace(/÷/g, '/');
+
+    let safe = '';
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      try {
+        font.encodeText(ch);
+        safe += ch;
+      } catch {
+        safe += ' ';
+      }
+    }
+    return safe.trim();
+  };
+
+  const drawText = (
+    text: string,
+    opts: { size?: number; isBold?: boolean; color?: [number, number, number] } = {},
+  ) => {
+    const clean = sanitizeForPdf(text);
+    if (!clean) return;
+    const sz = opts.size || 9;
+    const f = opts.isBold ? fontBold : font;
+    const clr = opts.color ? rgb(opts.color[0], opts.color[1], opts.color[2]) : rgb(0.1, 0.1, 0.1);
+    try {
+      page.drawText(clean, { x: margin, y, size: sz, font: f, color: clr });
+    } catch {
+      const ultraSafe = clean.replace(/[^\x20-\x7E]/g, ' ');
+      page.drawText(ultraSafe, { x: margin, y, size: sz, font: f, color: clr });
+    }
+    y -= sz + 4;
+  };
+
+  drawText('PDFBLACK ENTERPRISE - INFORME DE COMPARACION FORENSE', {
+    size: 14,
+    isBold: true,
+    color: [0, 0, 0],
+  });
+  drawText(`Fecha de emision: ${new Date().toLocaleString()}`, {
+    size: 8,
+    color: [0.4, 0.4, 0.4],
+  });
+  y -= 8;
+
+  drawText('1. IDENTIFICACION Y REGISTRO DE INTEGRIDAD (SHA-256)', {
+    size: 10,
+    isBold: true,
+  });
+  drawText(`Doc A (Base): ${result.fileName1} (${result.totalPages1} paginas)`, {
+    size: 8,
+  });
+  drawText(`Hash SHA-256 A: ${result.checksum1}`, {
+    size: 7,
+    color: [0.3, 0.3, 0.3],
+  });
+  y -= 3;
+  drawText(`Doc B (Modificado): ${result.fileName2} (${result.totalPages2} paginas)`, {
+    size: 8,
+  });
+  drawText(`Hash SHA-256 B: ${result.checksum2}`, {
+    size: 7,
+    color: [0.3, 0.3, 0.3],
+  });
+  y -= 10;
+
+  drawText('2. RESUMEN EJECUTIVO DE CAMBIOS', { size: 10, isBold: true });
+  drawText(`Similitud Global: ${result.globalSimilarityPercent}%`, {
+    size: 9,
+    isBold: true,
+  });
+  drawText(
+    `Discrepancias lexicas: -${result.totalRemovals} palabras eliminadas / +${result.totalAdditions} palabras anadidas`,
+    { size: 8 },
+  );
+  drawText(`Palabras identicas sin cambio: ${result.totalUnchanged}`, { size: 8 });
+  drawText(`Paginas con variaciones visuales: ${result.pagesWithVisualChanges}`, {
+    size: 8,
+  });
+  y -= 10;
+
+  if (result.structuralDiffs.length > 0) {
+    checkPageBreak(80);
+    drawText('3. ALTERACIONES ESTRUCTURALES DETECTADAS', { size: 10, isBold: true });
+    result.structuralDiffs.forEach((sd) => {
+      checkPageBreak(16);
+      drawText(`* [${sd.category.toUpperCase()}] ${sd.description}`, { size: 8 });
+    });
+    y -= 10;
+  }
+
+  checkPageBreak(60);
+  drawText('4. REGISTRO DETALLADO POR PAGINA', { size: 10, isBold: true });
+  result.pageDiffs.forEach((pd) => {
+    if (!pd.removedCount && !pd.addedCount && !pd.hasVisualChanges) return;
+    checkPageBreak(35);
+    drawText(
+      `Pag. ${pd.page}: Similitud ${pd.similarityPercent}% | -${pd.removedCount} / +${pd.addedCount} ${pd.hasVisualChanges ? '* [CAMBIO VISUAL]' : ''}`,
+      { size: 8, isBold: true },
+    );
+
+    const sampleWords = pd.words.filter((w) => w.type !== 'equal').slice(0, 4);
+    sampleWords.forEach((w) => {
+      checkPageBreak(14);
+      drawText(`   ${w.type === 'removed' ? '[-]' : '[+]'} ${w.text.slice(0, 95)}`, {
+        size: 7,
+        color: w.type === 'removed' ? [0.8, 0.2, 0.2] : [0.1, 0.6, 0.2],
+      });
+    });
+  });
+
+  const pdfBytes = await doc.save();
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
+  const downloadUrl = URL.createObjectURL(blob);
+  const safeNameA = (fileNameA || result.fileName1 || 'DocA')
+    .replace(/\.pdf$/i, '')
+    .replace(/[^\w.-]/g, '_');
+  const safeNameB = (fileNameB || result.fileName2 || 'DocB')
+    .replace(/\.pdf$/i, '')
+    .replace(/[^\w.-]/g, '_');
+  const filename = `Reporte_Comparacion_${safeNameA}_vs_${safeNameB}.pdf`;
+
+  return {
+    downloadUrl,
+    filename,
+    fileSize: formatCompareFileSize(blob.size),
+    rawBlob: blob,
+    globalSimilarityPercent: result.globalSimilarityPercent,
+    totalRemovals: result.totalRemovals,
+    totalAdditions: result.totalAdditions,
+    totalUnchanged: result.totalUnchanged,
+    modifiedPages: result.pageDiffs.filter((p) => p.removedCount + p.addedCount > 0).length,
+    visualChanges: result.pagesWithVisualChanges,
+    structuralChanges: result.structuralDiffs.length,
+    summary: result.summary,
+  };
+}
 
 export default function PdfComparator() {
   const { lang } = useLanguage();
@@ -121,25 +323,23 @@ export default function PdfComparator() {
   const [ignorePunctuation, setIgnorePunctuation] = useState(false);
 
   // Pantalla de éxito y descarga
-  const [completedResult, setCompletedResult] = useState<{
-    downloadUrl: string;
-    filename: string;
-    fileSize: string;
-    rawBlob?: Blob;
-    globalSimilarityPercent: number;
-    totalRemovals: number;
-    totalAdditions: number;
-    totalUnchanged: number;
-    modifiedPages: number;
-    visualChanges: number;
-    structuralChanges: number;
-    summary: string;
-  } | null>(null);
+  const [completedResult, setCompletedResult] = useState<CompletedComparisonResult | null>(null);
+  const completedUrlRef = useRef<string | null>(null);
 
   const [downloadBanner, setDownloadBanner] = useState<'txt' | 'json' | 'pdf' | null>(null);
   const [showSuccessView, setShowSuccessView] = useState<boolean>(false);
 
+  const assignCompletedResult = useCallback((next: CompletedComparisonResult | null) => {
+    if (completedUrlRef.current && completedUrlRef.current !== next?.downloadUrl) {
+      URL.revokeObjectURL(completedUrlRef.current);
+    }
+    completedUrlRef.current = next?.downloadUrl || null;
+    setCompletedResult(next);
+  }, []);
+
   const pdfDocRef = useRef<{ doc1: any; doc2: any } | null>(null);
+  const [docsVersion, setDocsVersion] = useState(0);
+  const lastZoomRef = useRef(100);
   const renderedPagesRef = useRef<{ doc1: Set<number>; doc2: Set<number> }>({
     doc1: new Set(),
     doc2: new Set(),
@@ -167,21 +367,25 @@ export default function PdfComparator() {
     return () => setHeaderHidden(false);
   }, [setHeaderHidden]);
 
-  // Limpieza de worker al desmontar
+  // Limpieza de worker, documentos y Blob URLs al desmontar
   useEffect(() => {
     return () => {
       workerRef.current?.terminate();
       workerRef.current = null;
+      if (completedUrlRef.current) {
+        URL.revokeObjectURL(completedUrlRef.current);
+        completedUrlRef.current = null;
+      }
+      if (pdfDocRef.current) {
+        void destroyPdfDocument(pdfDocRef.current.doc1);
+        void destroyPdfDocument(pdfDocRef.current.doc2);
+        pdfDocRef.current = null;
+      }
     };
   }, []);
 
   // Formato de tamaño legible
-  const fmtSize = (b: number) => {
-    if (!b) return '0 KB';
-    const s = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(b) / Math.log(1024));
-    return (b / Math.pow(1024, i)).toFixed(1) + ' ' + s[i];
-  };
+  const fmtSize = formatCompareFileSize;
 
   // Intercambiar archivos A y B
   const handleSwap = () => {
@@ -191,7 +395,7 @@ export default function PdfComparator() {
     setFileA(tempB);
     setFileB(tempA);
     setCompareResult(null);
-    setCompletedResult(null);
+    assignCompletedResult(null);
     setShowSuccessView(false);
     toast.success(isEs ? 'Archivos intercambiados: Doc A ⇄ Doc B' : 'Files swapped: Doc A ⇄ Doc B');
   };
@@ -205,7 +409,7 @@ export default function PdfComparator() {
     setTotalPages1(0);
     setTotalPages2(0);
     setCompareResult(null);
-    setCompletedResult(null);
+    assignCompletedResult(null);
     setShowSuccessView(false);
     setActiveDiffIdx(-1);
     setSearchQuery('');
@@ -216,40 +420,44 @@ export default function PdfComparator() {
   const loadPdfDocs = useCallback(async () => {
     setIsRendering(true);
     setCompareResult(null);
-    setCompletedResult(null);
+    assignCompletedResult(null);
     setShowSuccessView(false);
     renderedPagesRef.current = { doc1: new Set(), doc2: new Set() };
 
-    try {
-      const pdfjsLib = await import('pdfjs-dist');
-      pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+    if (pdfDocRef.current) {
+      const prevDocs = pdfDocRef.current;
+      pdfDocRef.current = null;
+      await Promise.all([destroyPdfDocument(prevDocs.doc1), destroyPdfDocument(prevDocs.doc2)]);
+    }
 
+    try {
       let d1: any = null;
       let d2: any = null;
 
       if (fileA) {
         const b1 = await fileA.arrayBuffer();
         if (b1.byteLength > 0) {
-          d1 = await pdfjsLib.getDocument({ data: b1.slice(0) }).promise;
+          d1 = await loadLocalPdfjsDocument(b1.slice(0));
           setTotalPages1(d1.numPages);
         }
       } else {
         setTotalPages1(0);
-        setCanvas1Urls({});
       }
 
       if (fileB) {
         const b2 = await fileB.arrayBuffer();
         if (b2.byteLength > 0) {
-          d2 = await pdfjsLib.getDocument({ data: b2.slice(0) }).promise;
+          d2 = await loadLocalPdfjsDocument(b2.slice(0));
           setTotalPages2(d2.numPages);
         }
       } else {
         setTotalPages2(0);
-        setCanvas2Urls({});
       }
 
+      setCanvas1Urls({});
+      setCanvas2Urls({});
       pdfDocRef.current = { doc1: d1, doc2: d2 };
+      setDocsVersion((v) => v + 1);
     } catch (e: any) {
       const m = e?.message || '';
       if (m.includes('encrypt') || m.includes('password')) {
@@ -264,7 +472,7 @@ export default function PdfComparator() {
     } finally {
       setIsRendering(false);
     }
-  }, [fileA, fileB, isEs]);
+  }, [fileA, fileB, isEs, assignCompletedResult]);
 
   // Carga de Documentos en PDF.js para renderizado de vistas previas
   useEffect(() => {
@@ -285,34 +493,63 @@ export default function PdfComparator() {
   // Renderizar página individual bajo demanda
   const renderPage = useCallback(
     async (doc: any, pageNum: number, setUrls: any, docKey: 'doc1' | 'doc2') => {
-      if (!doc || renderedPagesRef.current[docKey].has(pageNum)) return;
+      if (!doc || pageNum < 1 || pageNum > (doc.numPages || 0)) return;
+      if (renderedPagesRef.current[docKey].has(pageNum)) return;
       renderedPagesRef.current[docKey].add(pageNum);
 
       try {
         const s = (zoomRef.current / 100) * 1.5;
         const page = await doc.getPage(pageNum);
-        const viewport = page.getViewport({ scale: s });
-        const canvas = document.createElement('canvas');
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          await page.render({ canvasContext: ctx, viewport } as any).promise;
+        const dataUrl = await renderPdfPageToDataUrl(page, {
+          maxScale: s,
+          maxDimension: Math.max(1600, Math.round(2400 * (zoomRef.current / 100))),
+          quality: 0.88,
+          timeoutMs: 10000,
+        });
+
+        if (pdfDocRef.current?.[docKey] !== doc) return;
+
+        if (dataUrl) {
           setUrls((prev: any) => ({
             ...prev,
-            [pageNum]: canvas.toDataURL('image/jpeg', 0.88),
+            [pageNum]: dataUrl,
           }));
+        } else {
+          renderedPagesRef.current[docKey].delete(pageNum);
         }
       } catch {
-        // Ignorar fallos de renderizado de páginas individuales
+        renderedPagesRef.current[docKey].delete(pageNum);
       }
     },
     [],
   );
 
-  // IntersectionObserver para renderizado bajo demanda (virtualización)
+  // Actualizar zoom solo cuando cambia realmente zoomLevel
   useEffect(() => {
-    if (!pdfDocRef.current) return;
+    if (lastZoomRef.current === zoomLevel) return;
+    lastZoomRef.current = zoomLevel;
+    zoomRef.current = zoomLevel;
+    renderedPagesRef.current = { doc1: new Set(), doc2: new Set() };
+  }, [zoomLevel]);
+
+  // IntersectionObserver para renderizado bajo demanda + miniatura portada (pág. 1)
+  useEffect(() => {
+    if (showSuccessView || !pdfDocRef.current) return;
+    const { doc1, doc2 } = pdfDocRef.current;
+
+    if (doc1) void renderPage(doc1, 1, setCanvas1Urls, 'doc1');
+    if (doc2) void renderPage(doc2, 1, setCanvas2Urls, 'doc2');
+
+    if (viewMode === 'slider' || viewMode === 'heatmap') {
+      if (doc1 && sliderPage <= (doc1.numPages || 0)) {
+        void renderPage(doc1, sliderPage, setCanvas1Urls, 'doc1');
+      }
+      if (doc2 && sliderPage <= (doc2.numPages || 0)) {
+        void renderPage(doc2, sliderPage, setCanvas2Urls, 'doc2');
+      }
+      return;
+    }
+
     const observers: IntersectionObserver[] = [];
 
     const observeKey = (doc: any, setUrls: any, key: 'doc1' | 'doc2') => {
@@ -321,8 +558,8 @@ export default function PdfComparator() {
         (entries) => {
           entries.forEach((e) => {
             if (e.isIntersecting) {
-              const p = parseInt(e.target.getAttribute('data-page') || '1');
-              renderPage(doc, p, setUrls, key);
+              const p = parseInt(e.target.getAttribute('data-page') || '1', 10);
+              void renderPage(doc, p, setUrls, key);
               obs.unobserve(e.target);
             }
           });
@@ -333,28 +570,11 @@ export default function PdfComparator() {
       observers.push(obs);
     };
 
-    observeKey(pdfDocRef.current.doc1, setCanvas1Urls, 'doc1');
-    observeKey(pdfDocRef.current.doc2, setCanvas2Urls, 'doc2');
+    observeKey(doc1, setCanvas1Urls, 'doc1');
+    observeKey(doc2, setCanvas2Urls, 'doc2');
 
     return () => observers.forEach((o) => o.disconnect());
-  }, [totalPages1, totalPages2, viewMode, renderPage]);
-
-  // Actualizar zoom
-  useEffect(() => {
-    if (!pdfDocRef.current || (!totalPages1 && !totalPages2)) return;
-    renderedPagesRef.current = { doc1: new Set(), doc2: new Set() };
-    setCanvas1Urls({});
-    setCanvas2Urls({});
-    zoomRef.current = zoomLevel;
-
-    const t = setTimeout(() => {
-      document.querySelectorAll('[data-observe]').forEach((el) => {
-        el.dispatchEvent(new Event('reobserve', { bubbles: true }));
-      });
-    }, 50);
-
-    return () => clearTimeout(t);
-  }, [zoomLevel, totalPages1, totalPages2]);
+  }, [docsVersion, viewMode, sliderPage, renderPage, showSuccessView, zoomLevel]);
 
   // Desplazamiento sincronizado
   const handlePanelScroll = useCallback(
@@ -489,19 +709,38 @@ export default function PdfComparator() {
       enableVisualDiff,
     };
 
-    worker.onmessage = (e) => {
+    worker.onmessage = async (e) => {
       const msg = e.data;
       if (msg.type === 'progress') {
         setProgressPercent(msg.percent);
         setProgressMsg(msg.message);
         setProgressPhase(msg.phase);
       } else if (msg.type === 'result') {
-        setCompareResult(msg);
-        setProgressPercent(100);
-        setIsComparing(false);
-        toast.success(msg.summary);
         worker.terminate();
         workerRef.current = null;
+        setCompareResult(msg);
+        setProgressPercent(100);
+
+        try {
+          const reportResult = await buildComparisonPdfReport(msg, fileA.name, fileB.name);
+          assignCompletedResult(reportResult);
+          setShowSuccessView(true);
+          setTimeout(() => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            successContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 50);
+        } catch (reportErr) {
+          console.error('Error building PDF comparison report:', reportErr);
+          toast.error(
+            isEs
+              ? 'Comparación completada, pero hubo un error al preparar el informe PDF.'
+              : 'Comparison completed, but failed to prepare the PDF report.',
+          );
+        } finally {
+          setIsComparing(false);
+        }
+
+        toast.success(msg.summary);
       } else if (msg.type === 'error') {
         toast.error(msg.message);
         setIsComparing(false);
@@ -514,13 +753,26 @@ export default function PdfComparator() {
       }
     };
 
-    worker.postMessage({
-      buffer1: bufA,
-      buffer2: bufB,
-      fileName1: fileA.name,
-      fileName2: fileB.name,
-      options,
-    });
+    worker.onerror = (err) => {
+      console.error('Compare worker error:', err);
+      toast.error(
+        isEs ? 'Error al ejecutar el motor de comparación' : 'Failed to execute comparison engine',
+      );
+      setIsComparing(false);
+      worker.terminate();
+      workerRef.current = null;
+    };
+
+    worker.postMessage(
+      {
+        buffer1: bufA,
+        buffer2: bufB,
+        fileName1: fileA.name,
+        fileName2: fileB.name,
+        options,
+      },
+      [bufA, bufB],
+    );
   };
 
   const keyActionsRef = useRef({ cancel, executeCompare, gotoNextDiff, gotoPrevDiff });
@@ -681,174 +933,18 @@ export default function PdfComparator() {
     setIsGeneratingPdfReport(true);
 
     try {
-      const { PDFDocument, rgb, StandardFonts } = await import('pdf-lib');
-      const doc = await PDFDocument.create();
-      let page = doc.addPage([612, 792]); // Carta Portrait
-      const { height } = page.getSize();
-      const margin = 45;
-      let y = height - margin;
-      const font = await doc.embedFont(StandardFonts.Helvetica);
-      const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+      const reportResult =
+        completedResult ??
+        (await buildComparisonPdfReport(compareResult, fileA?.name, fileB?.name));
 
-      const checkPageBreak = (neededHeight: number) => {
-        if (y - neededHeight < margin) {
-          page = doc.addPage([612, 792]);
-          y = height - margin;
-        }
-      };
-
-      // Sanitizador universal para StandardFonts.Helvetica (WinAnsi encoding)
-      const sanitizeForPdf = (input: string): string => {
-        if (!input) return '';
-        // 1. Reemplazar saltos de línea y tabulaciones con espacios limpios
-        let str = input.replace(/[\r\n\t]+/g, ' ');
-        // 2. Mapear flechas, viñetas y caracteres no-ASCII comunes
-        str = str
-          .replace(/→/g, '->')
-          .replace(/←/g, '<-')
-          .replace(/↔/g, '<->')
-          .replace(/⇒/g, '=>')
-          .replace(/[•●▪]/g, '*')
-          .replace(/[—–]/g, '-')
-          .replace(/[“”]/g, '"')
-          .replace(/[‘’]/g, "'")
-          .replace(/≠/g, '!=')
-          .replace(/≤/g, '<=')
-          .replace(/≥/g, '>=')
-          .replace(/±/g, '+/-')
-          .replace(/×/g, 'x')
-          .replace(/÷/g, '/');
-
-        // 3. Filtrar cualquier carácter incompatible con WinAnsi
-        let safe = '';
-        for (let i = 0; i < str.length; i++) {
-          const ch = str[i];
-          try {
-            font.encodeText(ch);
-            safe += ch;
-          } catch {
-            safe += ' ';
-          }
-        }
-        return safe.trim();
-      };
-
-      const drawText = (
-        text: string,
-        opts: { size?: number; isBold?: boolean; color?: [number, number, number] } = {},
-      ) => {
-        const clean = sanitizeForPdf(text);
-        if (!clean) return;
-        const sz = opts.size || 9;
-        const f = opts.isBold ? fontBold : font;
-        const clr = opts.color
-          ? rgb(opts.color[0], opts.color[1], opts.color[2])
-          : rgb(0.1, 0.1, 0.1);
-        try {
-          page.drawText(clean, { x: margin, y, size: sz, font: f, color: clr });
-        } catch {
-          const ultraSafe = clean.replace(/[^\x20-\x7E]/g, ' ');
-          page.drawText(ultraSafe, { x: margin, y, size: sz, font: f, color: clr });
-        }
-        y -= sz + 4;
-      };
-
-      // Título
-      drawText('PDFBLACK ENTERPRISE - INFORME DE COMPARACION FORENSE', {
-        size: 14,
-        isBold: true,
-        color: [0, 0, 0],
-      });
-      drawText(`Fecha de emision: ${new Date().toLocaleString()}`, {
-        size: 8,
-        color: [0.4, 0.4, 0.4],
-      });
-      y -= 8;
-
-      // Resumen Documentos
-      drawText('1. IDENTIFICACION Y REGISTRO DE INTEGRIDAD (SHA-256)', {
-        size: 10,
-        isBold: true,
-      });
-      drawText(`Doc A (Base): ${compareResult.fileName1} (${compareResult.totalPages1} paginas)`, {
-        size: 8,
-      });
-      drawText(`Hash SHA-256 A: ${compareResult.checksum1}`, {
-        size: 7,
-        color: [0.3, 0.3, 0.3],
-      });
-      y -= 3;
-      drawText(
-        `Doc B (Modificado): ${compareResult.fileName2} (${compareResult.totalPages2} paginas)`,
-        {
-          size: 8,
-        },
-      );
-      drawText(`Hash SHA-256 B: ${compareResult.checksum2}`, {
-        size: 7,
-        color: [0.3, 0.3, 0.3],
-      });
-      y -= 10;
-
-      // Métricas Ejecutivas
-      drawText('2. RESUMEN EJECUTIVO DE CAMBIOS', { size: 10, isBold: true });
-      drawText(`Similitud Global: ${compareResult.globalSimilarityPercent}%`, {
-        size: 9,
-        isBold: true,
-      });
-      drawText(
-        `Discrepancias lexicas: -${compareResult.totalRemovals} palabras eliminadas / +${compareResult.totalAdditions} palabras anadidas`,
-        { size: 8 },
-      );
-      drawText(`Palabras identicas sin cambio: ${compareResult.totalUnchanged}`, { size: 8 });
-      drawText(`Paginas con variaciones visuales: ${compareResult.pagesWithVisualChanges}`, {
-        size: 8,
-      });
-      y -= 10;
-
-      // Estructurales
-      if (compareResult.structuralDiffs.length > 0) {
-        checkPageBreak(80);
-        drawText('3. ALTERACIONES ESTRUCTURALES DETECTADAS', { size: 10, isBold: true });
-        compareResult.structuralDiffs.forEach((sd) => {
-          checkPageBreak(16);
-          drawText(`* [${sd.category.toUpperCase()}] ${sd.description}`, { size: 8 });
-        });
-        y -= 10;
+      if (!completedResult) {
+        assignCompletedResult(reportResult);
       }
-
-      // Detalle páginas
-      checkPageBreak(60);
-      drawText('4. REGISTRO DETALLADO POR PAGINA', { size: 10, isBold: true });
-      compareResult.pageDiffs.forEach((pd) => {
-        if (!pd.removedCount && !pd.addedCount && !pd.hasVisualChanges) return;
-        checkPageBreak(35);
-        drawText(
-          `Pag. ${pd.page}: Similitud ${pd.similarityPercent}% | -${pd.removedCount} / +${pd.addedCount} ${pd.hasVisualChanges ? '* [CAMBIO VISUAL]' : ''}`,
-          { size: 8, isBold: true },
-        );
-
-        const sampleWords = pd.words.filter((w) => w.type !== 'equal').slice(0, 4);
-        sampleWords.forEach((w) => {
-          checkPageBreak(14);
-          drawText(`   ${w.type === 'removed' ? '[-]' : '[+]'} ${w.text.slice(0, 95)}`, {
-            size: 7,
-            color: w.type === 'removed' ? [0.8, 0.2, 0.2] : [0.1, 0.6, 0.2],
-          });
-        });
-      });
-
-      const pdfBytes = await doc.save();
-      const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const safeNameA = (fileA?.name || 'DocA').replace(/\.pdf$/i, '').replace(/[^\w.-]/g, '_');
-      const safeNameB = (fileB?.name || 'DocB').replace(/\.pdf$/i, '').replace(/[^\w.-]/g, '_');
-      const filename = `Reporte_Comparacion_${safeNameA}_vs_${safeNameB}.pdf`;
 
       // 1. Disparo directo de descarga en el navegador
       const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
+      link.href = reportResult.downloadUrl;
+      link.download = reportResult.filename;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -857,24 +953,7 @@ export default function PdfComparator() {
       setDownloadBanner('pdf');
       setTimeout(() => setDownloadBanner(null), 5000);
 
-      // 3. Guardar estado de resultado completo y transicionar a pantalla de éxito
-      setCompletedResult({
-        downloadUrl: url,
-        filename,
-        fileSize: fmtSize(blob.size),
-        rawBlob: blob,
-        globalSimilarityPercent: compareResult.globalSimilarityPercent,
-        totalRemovals: compareResult.totalRemovals,
-        totalAdditions: compareResult.totalAdditions,
-        totalUnchanged: compareResult.totalUnchanged,
-        modifiedPages: compareResult.pageDiffs.filter((p) => p.removedCount + p.addedCount > 0)
-          .length,
-        visualChanges: compareResult.pagesWithVisualChanges,
-        structuralChanges: compareResult.structuralDiffs.length,
-        summary: compareResult.summary,
-      });
-
-      // Llevar de inmediato al usuario a la pantalla de éxito
+      // Llevar al usuario a la pantalla de éxito
       setShowSuccessView(true);
       setTimeout(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -913,7 +992,7 @@ export default function PdfComparator() {
           if (e.target.files?.[0]) {
             setFileA(e.target.files[0]);
             setCompareResult(null);
-            setCompletedResult(null);
+            assignCompletedResult(null);
             setShowSuccessView(false);
           }
           e.target.value = '';
@@ -928,7 +1007,7 @@ export default function PdfComparator() {
           if (e.target.files?.[0]) {
             setFileB(e.target.files[0]);
             setCompareResult(null);
-            setCompletedResult(null);
+            assignCompletedResult(null);
             setShowSuccessView(false);
           }
           e.target.value = '';
@@ -1026,7 +1105,8 @@ export default function PdfComparator() {
               setFileA(dropped[0]);
               setFileB(dropped[1]);
               setCompareResult(null);
-              setCompletedResult(null);
+              assignCompletedResult(null);
+              setShowSuccessView(false);
               if (dropped.length > 2) {
                 toast.info(
                   isEs
@@ -1135,6 +1215,7 @@ export default function PdfComparator() {
                 ? 'Motor Forense Myers Diff de Comparación'
                 : 'Myers Diff Forensic Comparison Engine'
             }
+            currentToolId="comparar"
             toolName={isEs ? 'Comparar PDF' : 'Compare PDF'}
             badgeText={isEs ? 'Comparación Completada' : 'Comparison Completed'}
             successTitle={
@@ -1147,6 +1228,26 @@ export default function PdfComparator() {
             }
             shareSubject={isEs ? 'reporte de comparación' : 'comparison report'}
             fallbackUrl="https://pdf-black.com/optimizar/comparar"
+            extraFileActions={
+              <>
+                <button
+                  type="button"
+                  onClick={downloadTxtReport}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white rounded-xl text-xs font-mono border border-zinc-700 hover:border-zinc-500 transition-all cursor-pointer shadow-sm"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>{isEs ? 'Informe TXT' : 'TXT Report'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadJsonReport}
+                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white rounded-xl text-xs font-mono border border-zinc-700 hover:border-zinc-500 transition-all cursor-pointer shadow-sm"
+                >
+                  <FileCode className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{isEs ? 'Informe JSON' : 'JSON Report'}</span>
+                </button>
+              </>
+            }
             metricBadge={
               <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2.5 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-md font-bold font-mono text-xs">
@@ -1232,748 +1333,821 @@ export default function PdfComparator() {
             )}
           </AnimatePresence>
 
-          {/* SECCIÓN 1: TARJETAS DUALES DE DOCUMENTOS A Y B */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            {/* TARJETA DOCUMENTO A (BASE / ORIGINAL) */}
-            <div
-              onClick={() => {
-                if (!fileA) fileAInputRef.current?.click();
-                else setViewMode('docA');
-              }}
-              className={`md:col-span-5 rounded-2xl border-2 p-4 transition-all relative overflow-hidden cursor-pointer ${
-                fileA
-                  ? 'bg-[#121217] border-red-500/40 hover:border-red-400 shadow-md'
-                  : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-red-400/60'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 uppercase">
-                  {isEs ? 'Doc A (Versión Base / Original)' : 'Doc A (Base / Original)'}
-                </span>
-                {fileA && (
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {totalPages1} {isEs ? 'págs.' : 'pages'}
-                  </span>
-                )}
-              </div>
-
-              {fileA ? (
-                <div className="flex items-center justify-between gap-3 font-mono">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex-shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate max-w-[200px] sm:max-w-[240px] font-sans">
-                        {fileA.name}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">{fmtSize(fileA.size)}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        fileAInputRef.current?.click();
-                      }}
-                      className="px-2.5 py-1 text-[10px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-lg border border-zinc-700 transition"
-                      title={isEs ? 'Cambiar archivo' : 'Change file'}
-                    >
-                      {isEs ? 'Cambiar' : 'Change'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFileA(null);
-                        setCanvas1Urls({});
-                        setTotalPages1(0);
-                        setCompareResult(null);
-                      }}
-                      className="p-1 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 rounded-lg transition"
-                      title={isEs ? 'Quitar archivo' : 'Remove file'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="py-3 text-center flex flex-col items-center justify-center gap-1">
-                  <Plus className="w-6 h-6 text-zinc-500 mb-1" />
-                  <p className="text-xs font-bold text-zinc-400 font-sans">
-                    {isEs ? '+ Cargar Documento Base (A)' : '+ Upload Base Document (A)'}
-                  </p>
-                  <span className="text-[10px] text-zinc-600 font-mono">.pdf</span>
-                </div>
-              )}
-            </div>
-
-            {/* BOTÓN CENTRAL DE INTERCAMBIO (SWAP ⇄) */}
-            <div className="md:col-span-2 flex justify-center">
-              <button
-                type="button"
-                onClick={handleSwap}
-                disabled={!fileA || !fileB}
-                className="p-3 bg-[#18181f] hover:bg-zinc-800 text-white rounded-2xl border border-zinc-700 hover:border-white shadow-xl transition-all cursor-pointer flex flex-col items-center gap-1 group disabled:opacity-40"
-                title={isEs ? 'Intercambiar Documento A y B' : 'Swap Document A & B'}
-              >
-                <ArrowLeftRight className="w-5 h-5 group-hover:rotate-180 transition-transform duration-300 text-white" />
-                <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-400">
-                  {isEs ? 'Swap A ⇄ B' : 'Swap A ⇄ B'}
-                </span>
-              </button>
-            </div>
-
-            {/* TARJETA DOCUMENTO B (MODIFICADO / REVISADO) */}
-            <div
-              onClick={() => {
-                if (!fileB) fileBInputRef.current?.click();
-                else setViewMode('docB');
-              }}
-              className={`md:col-span-5 rounded-2xl border-2 p-4 transition-all relative overflow-hidden cursor-pointer ${
-                fileB
-                  ? 'bg-[#121217] border-emerald-500/40 hover:border-emerald-400 shadow-md'
-                  : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-emerald-400/60'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">
-                  {isEs ? 'Doc B (Versión Modificada / Revisada)' : 'Doc B (Modified / Revised)'}
-                </span>
-                {fileB && (
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {totalPages2} {isEs ? 'págs.' : 'pages'}
-                  </span>
-                )}
-              </div>
-
-              {fileB ? (
-                <div className="flex items-center justify-between gap-3 font-mono">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex-shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate max-w-[200px] sm:max-w-[240px] font-sans">
-                        {fileB.name}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">{fmtSize(fileB.size)}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        fileBInputRef.current?.click();
-                      }}
-                      className="px-2.5 py-1 text-[10px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-lg border border-zinc-700 transition"
-                      title={isEs ? 'Cambiar archivo' : 'Change file'}
-                    >
-                      {isEs ? 'Cambiar' : 'Change'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setFileB(null);
-                        setCanvas2Urls({});
-                        setTotalPages2(0);
-                        setCompareResult(null);
-                      }}
-                      className="p-1 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 rounded-lg transition"
-                      title={isEs ? 'Quitar archivo' : 'Remove file'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="py-3 text-center flex flex-col items-center justify-center gap-1">
-                  <Plus className="w-6 h-6 text-zinc-500 mb-1" />
-                  <p className="text-xs font-bold text-zinc-400 font-sans">
-                    {isEs ? '+ Cargar Documento Modificado (B)' : '+ Upload Modified Document (B)'}
-                  </p>
-                  <span className="text-[10px] text-zinc-600 font-mono">.pdf</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* SECCIÓN 2: VISOR COMPARATIVO MULTI-MODAL */}
-          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
+          {/* SECCIÓN 001: ARCHIVOS A COMPARAR + VISOR MULTI-MODAL (MODELO ORGANIZAR) */}
+          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5 relative overflow-hidden">
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-            {/* Barra Superior del Visor */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-zinc-800 font-mono text-xs">
-              {/* Selector de Modo de Visualización */}
-              <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-1 rounded-full overflow-x-auto">
+            {/* Header bar Sección 001 estilo Unir PDF */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="text-xs font-mono text-zinc-400 uppercase tracking-wider flex items-center gap-1.5 font-bold">
+                  <LayoutGrid className="w-3.5 h-3.5 text-zinc-300" />
+                  <span>{isEs ? '001 / ARCHIVOS A COMPARAR' : '001 / FILES TO COMPARE'}</span>
+                </span>
+                <span className="text-[11px] font-mono bg-zinc-900 border border-zinc-700 px-2.5 py-0.5 rounded-full text-white font-bold">
+                  {(fileA ? 1 : 0) + (fileB ? 1 : 0)} / 2 {isEs ? 'Archivos' : 'Files'} •{' '}
+                  {Math.max(totalPages1, totalPages2)} {isEs ? 'Págs.' : 'Pgs'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 font-mono">
                 <button
                   type="button"
-                  onClick={() => setViewMode('split')}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
-                    viewMode === 'split'
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={handleSwap}
+                  disabled={!fileA || !fileB}
+                  className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 hover:text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-40"
                 >
-                  <SplitSquareVertical className="w-3.5 h-3.5" />
-                  <span>{isEs ? 'Lado a Lado' : 'Split View'}</span>
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>Swap A ⇄ B</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode('slider')}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
-                    viewMode === 'slider'
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={resetAll}
+                  className="bg-zinc-900 hover:bg-red-500/15 border border-zinc-700 hover:border-red-500/40 text-zinc-400 hover:text-red-400 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
                 >
-                  <Sliders className="w-3.5 h-3.5" />
-                  <span>{isEs ? 'Cortina Deslizante' : 'Curtain Slider'}</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{isEs ? 'Reiniciar' : 'Reset'}</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Franja tip + 100% Local */}
+            <div className="flex items-center justify-between bg-zinc-950/60 border border-white/10 rounded-xl px-4 py-2 text-[11px] font-mono text-zinc-400">
+              <span className="truncate">
+                {isEs
+                  ? 'Comparación dual de versiones con Myers Diff y mapa de calor visual en memoria local'
+                  : 'Dual version comparison with Myers Diff and visual heatmap in local RAM'}
+              </span>
+              <span className="text-emerald-400 font-bold shrink-0 ml-3">✓ 100% Local</span>
+            </div>
+
+            {/* TARJETAS DUALES CON MINIATURAS DE PORTADA (DOC A y DOC B) */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+              {/* TARJETA DOCUMENTO A (BASE / ORIGINAL) */}
+              <div
+                onClick={() => {
+                  if (!fileA) fileAInputRef.current?.click();
+                  else setViewMode('docA');
+                }}
+                className={`md:col-span-5 rounded-2xl border-2 p-3.5 transition-all relative overflow-hidden cursor-pointer ${
+                  fileA
+                    ? 'bg-[#121217] border-red-500/40 hover:border-red-400 shadow-md'
+                    : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-red-400/60'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 uppercase">
+                    {isEs ? 'Doc A (Base / Original)' : 'Doc A (Base / Original)'}
+                  </span>
+                  {fileA && (
+                    <span className="text-[10px] font-mono text-zinc-400">
+                      {totalPages1} {isEs ? 'págs.' : 'pages'}
+                    </span>
+                  )}
+                </div>
+
+                {fileA ? (
+                  <div className="flex items-center justify-between gap-3 font-mono">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-16 rounded-lg overflow-hidden bg-zinc-900 border border-red-500/30 flex items-center justify-center shrink-0">
+                        {canvas1Urls[1] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={canvas1Urls[1]}
+                            alt={fileA.name}
+                            className="w-full h-full object-cover bg-white"
+                          />
+                        ) : (
+                          <FileText className="w-5 h-5 text-red-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate max-w-[180px] sm:max-w-[220px] font-sans">
+                          {fileA.name}
+                        </p>
+                        <p className="text-[10px] text-zinc-400">{fmtSize(fileA.size)}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fileAInputRef.current?.click();
+                        }}
+                        className="px-2.5 py-1 text-[10px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-lg border border-zinc-700 transition"
+                        title={isEs ? 'Cambiar archivo' : 'Change file'}
+                      >
+                        {isEs ? 'Cambiar' : 'Change'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFileA(null);
+                          setCanvas1Urls({});
+                          setTotalPages1(0);
+                          setCompareResult(null);
+                          assignCompletedResult(null);
+                          setShowSuccessView(false);
+                        }}
+                        className="p-1.5 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 rounded-lg transition"
+                        title={isEs ? 'Quitar archivo' : 'Remove file'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-4 text-center flex flex-col items-center justify-center gap-1">
+                    <Plus className="w-6 h-6 text-zinc-500 mb-1" />
+                    <p className="text-xs font-bold text-zinc-400 font-sans">
+                      {isEs ? '+ Cargar Documento Base (A)' : '+ Upload Base Document (A)'}
+                    </p>
+                    <span className="text-[10px] text-zinc-600 font-mono">.pdf</span>
+                  </div>
+                )}
+              </div>
+
+              {/* BOTÓN CENTRAL DE INTERCAMBIO (SWAP ⇄) */}
+              <div className="md:col-span-2 flex items-center justify-center">
                 <button
                   type="button"
-                  onClick={() => setViewMode('heatmap')}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
-                    viewMode === 'heatmap'
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={handleSwap}
+                  disabled={!fileA || !fileB}
+                  className="p-3 bg-[#18181f] hover:bg-zinc-800 text-white rounded-2xl border border-zinc-700 hover:border-white shadow-xl transition-all cursor-pointer flex flex-col items-center gap-1 group disabled:opacity-40"
+                  title={isEs ? 'Intercambiar Documento A y B' : 'Swap Document A & B'}
                 >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>{isEs ? 'Mapa de Calor' : 'Heatmap'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('docA')}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer ${
-                    viewMode === 'docA'
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {isEs ? 'Solo Doc A' : 'Doc A Only'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('docB')}
-                  className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer ${
-                    viewMode === 'docB'
-                      ? 'bg-white text-black shadow-sm'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {isEs ? 'Solo Doc B' : 'Doc B Only'}
+                  <ArrowLeftRight className="w-5 h-5 group-hover:rotate-180 transition-transform duration-300 text-white" />
+                  <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-400">
+                    Swap A ⇄ B
+                  </span>
                 </button>
               </div>
 
-              {/* Controles de Zoom y Sincronización */}
-              <div className="flex items-center gap-2">
-                {viewMode === 'split' && (
+              {/* TARJETA DOCUMENTO B (MODIFICADO / REVISADO) */}
+              <div
+                onClick={() => {
+                  if (!fileB) fileBInputRef.current?.click();
+                  else setViewMode('docB');
+                }}
+                className={`md:col-span-5 rounded-2xl border-2 p-3.5 transition-all relative overflow-hidden cursor-pointer ${
+                  fileB
+                    ? 'bg-[#121217] border-emerald-500/40 hover:border-emerald-400 shadow-md'
+                    : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-emerald-400/60'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-[10px] font-bold font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 uppercase">
+                    {isEs ? 'Doc B (Modificado / Revisado)' : 'Doc B (Modified / Revised)'}
+                  </span>
+                  {fileB && (
+                    <span className="text-[10px] font-mono text-zinc-400">
+                      {totalPages2} {isEs ? 'págs.' : 'pages'}
+                    </span>
+                  )}
+                </div>
+
+                {fileB ? (
+                  <div className="flex items-center justify-between gap-3 font-mono">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-16 rounded-lg overflow-hidden bg-zinc-900 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                        {canvas2Urls[1] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={canvas2Urls[1]}
+                            alt={fileB.name}
+                            className="w-full h-full object-cover bg-white"
+                          />
+                        ) : (
+                          <FileText className="w-5 h-5 text-emerald-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate max-w-[180px] sm:max-w-[220px] font-sans">
+                          {fileB.name}
+                        </p>
+                        <p className="text-[10px] text-zinc-400">{fmtSize(fileB.size)}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fileBInputRef.current?.click();
+                        }}
+                        className="px-2.5 py-1 text-[10px] bg-zinc-900 hover:bg-zinc-800 text-zinc-300 rounded-lg border border-zinc-700 transition"
+                        title={isEs ? 'Cambiar archivo' : 'Change file'}
+                      >
+                        {isEs ? 'Cambiar' : 'Change'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFileB(null);
+                          setCanvas2Urls({});
+                          setTotalPages2(0);
+                          setCompareResult(null);
+                          assignCompletedResult(null);
+                          setShowSuccessView(false);
+                        }}
+                        className="p-1.5 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 rounded-lg transition"
+                        title={isEs ? 'Quitar archivo' : 'Remove file'}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="py-4 text-center flex flex-col items-center justify-center gap-1">
+                    <Plus className="w-6 h-6 text-zinc-500 mb-1" />
+                    <p className="text-xs font-bold text-zinc-400 font-sans">
+                      {isEs
+                        ? '+ Cargar Documento Modificado (B)'
+                        : '+ Upload Modified Document (B)'}
+                    </p>
+                    <span className="text-[10px] text-zinc-600 font-mono">.pdf</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* VISOR COMPARATIVO MULTI-MODAL INTEGRADO EN SECCIÓN 001 */}
+            <div className="bg-[#0c0c0f] border border-zinc-800/80 rounded-2xl p-4 sm:p-5 relative overflow-hidden">
+              {/* Barra Superior del Visor */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-zinc-800 font-mono text-xs">
+                {/* Selector de Modo de Visualización */}
+                <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-1 rounded-full overflow-x-auto">
                   <button
                     type="button"
-                    onClick={() => setScrollSync(!scrollSync)}
-                    className={`p-2 rounded-xl border text-xs transition-all cursor-pointer flex items-center gap-1.5 ${
-                      scrollSync
-                        ? 'bg-white/10 border-white text-white'
-                        : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                    onClick={() => setViewMode('split')}
+                    className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+                      viewMode === 'split'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
                     }`}
-                    title={isEs ? 'Sincronizar desplazamiento' : 'Sync scroll'}
                   >
                     <SplitSquareVertical className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline text-[10px]">
-                      {isEs ? 'Scroll Sincronizado' : 'Sync Scroll'}
-                    </span>
+                    <span>{isEs ? 'Lado a Lado' : 'Split View'}</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('slider')}
+                    className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+                      viewMode === 'slider'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    <span>{isEs ? 'Cortina Deslizante' : 'Curtain Slider'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('heatmap')}
+                    className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer flex items-center gap-1.5 ${
+                      viewMode === 'heatmap'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>{isEs ? 'Mapa de Calor' : 'Heatmap'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('docA')}
+                    className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer ${
+                      viewMode === 'docA'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {isEs ? 'Solo Doc A' : 'Doc A Only'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('docB')}
+                    className={`text-[11px] font-bold px-3 py-1.5 rounded-full transition-all cursor-pointer ${
+                      viewMode === 'docB'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    {isEs ? 'Solo Doc B' : 'Doc B Only'}
+                  </button>
+                </div>
+
+                {/* Controles de Zoom y Sincronización */}
+                <div className="flex items-center gap-2">
+                  {viewMode === 'split' && (
+                    <button
+                      type="button"
+                      onClick={() => setScrollSync(!scrollSync)}
+                      className={`p-2 rounded-xl border text-xs transition-all cursor-pointer flex items-center gap-1.5 ${
+                        scrollSync
+                          ? 'bg-white/10 border-white text-white'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                      }`}
+                      title={isEs ? 'Sincronizar desplazamiento' : 'Sync scroll'}
+                    >
+                      <SplitSquareVertical className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline text-[10px]">
+                        {isEs ? 'Scroll Sincronizado' : 'Sync Scroll'}
+                      </span>
+                    </button>
+                  )}
+
+                  <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setZoomLevel((p) => Math.max(p - 25, 25))}
+                      className="p-1.5 hover:bg-zinc-800 rounded text-zinc-300 hover:text-white transition"
+                      title={isEs ? 'Reducir zoom' : 'Zoom out'}
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="text-[10px] font-mono text-zinc-400 min-w-[36px] text-center">
+                      {zoomLevel}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setZoomLevel((p) => Math.min(p + 25, 250))}
+                      className="p-1.5 hover:bg-zinc-800 rounded text-zinc-300 hover:text-white transition"
+                      title={isEs ? 'Aumentar zoom' : 'Zoom in'}
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = canvas1Urls[1] || canvas2Urls[1] || null;
+                      if (url) setZoomModalImage(url);
+                    }}
+                    className="p-2 bg-zinc-900 hover:bg-zinc-800 rounded-xl border border-zinc-800 text-zinc-300 hover:text-white transition cursor-pointer"
+                    title={isEs ? 'Pantalla completa' : 'Fullscreen preview'}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* CONTENEDOR CENTRAL DEL VISOR SEGÚN MODO */}
+              <div className="relative min-h-[460px]">
+                {/* MODO 1: LADO A LADO (SPLIT VIEW) */}
+                {viewMode === 'split' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-[55vh]">
+                    {/* PANEL DOCUMENTO A */}
+                    <div className="bg-[#09090b] border border-red-500/20 rounded-2xl overflow-hidden flex flex-col h-full shadow-inner">
+                      <div className="bg-zinc-900 border-b border-zinc-800 px-3 py-2 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
+                          <span className="text-xs font-bold text-red-400 font-mono uppercase">
+                            {isEs ? 'Doc A (Base - Eliminaciones)' : 'Doc A (Base - Removals)'}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-zinc-400 font-mono">
+                          {totalPages1} {isEs ? 'págs.' : 'pages'}
+                        </span>
+                      </div>
+
+                      <div
+                        ref={panel1Ref}
+                        onScroll={() => handlePanelScroll(1)}
+                        className="flex-1 bg-[#121215] overflow-y-auto p-4 flex flex-col items-center gap-4 custom-scrollbar"
+                      >
+                        {Array.from({ length: maxPages }, (_, i) => i + 1).map((pNum) => (
+                          <div
+                            key={pNum}
+                            id={`compare-page-${pNum}`}
+                            className="w-full max-w-lg relative flex flex-col items-center"
+                            data-observe={pNum <= totalPages1 ? 'doc1' : undefined}
+                            data-page={pNum}
+                          >
+                            {/* Resaltado de eliminaciones en rojo sobre la página */}
+                            {compareResult &&
+                              pNum <= totalPages1 &&
+                              (() => {
+                                const removedWords =
+                                  compareResult.pageDiffs
+                                    .find((pd) => pd.page === pNum)
+                                    ?.words.filter((w) => w.type === 'removed') || [];
+
+                                return removedWords.length > 0 ? (
+                                  <div className="absolute inset-0 z-10 pointer-events-none">
+                                    {removedWords.map((w, idx) => (
+                                      <div
+                                        key={idx}
+                                        className={`absolute bg-red-500/40 border border-red-400/60 rounded-sm transition-all ${
+                                          activeDiffIdx >= 0 &&
+                                          filteredDiffWords[activeDiffIdx] === w
+                                            ? 'ring-2 ring-red-400 bg-red-500/70 scale-105 z-20 shadow-lg'
+                                            : ''
+                                        }`}
+                                        style={
+                                          w.bbox
+                                            ? {
+                                                left: `${w.bbox.x * (zoomLevel / 100)}px`,
+                                                top: `${w.bbox.y * (zoomLevel / 100)}px`,
+                                                width: `${w.bbox.width * (zoomLevel / 100)}px`,
+                                                height: `${w.bbox.height * (zoomLevel / 100)}px`,
+                                              }
+                                            : {
+                                                left: '5%',
+                                                top: `${5 + (idx % 10) * 8}%`,
+                                                width: '90%',
+                                                height: '6%',
+                                              }
+                                        }
+                                        title={`Eliminado: ${w.text}`}
+                                      />
+                                    ))}
+                                  </div>
+                                ) : null;
+                              })()}
+
+                            {canvas1Urls[pNum] ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={canvas1Urls[pNum]}
+                                alt={`Doc A Page ${pNum}`}
+                                className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                              />
+                            ) : pNum <= totalPages1 ? (
+                              <div className="w-full h-72 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 text-xs font-mono">
+                                {isEs ? 'Cargando página A...' : 'Loading page A...'}
+                              </div>
+                            ) : (
+                              <div className="w-full h-72 bg-zinc-950/40 border border-dashed border-zinc-800 rounded-xl flex items-center justify-center text-zinc-600 text-xs font-mono">
+                                {isEs
+                                  ? 'Página no existente en Documento A'
+                                  : 'Page does not exist in Document A'}
+                              </div>
+                            )}
+                            <span className="text-[10px] text-zinc-500 mt-1 font-mono">
+                              {isEs ? 'Página' : 'Page'} {pNum}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* PANEL DOCUMENTO B */}
+                    <div className="bg-[#09090b] border border-emerald-500/20 rounded-2xl overflow-hidden flex flex-col h-full shadow-inner">
+                      <div className="bg-zinc-900 border-b border-zinc-800 px-3 py-2 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                          <span className="text-xs font-bold text-emerald-400 font-mono uppercase">
+                            {isEs
+                              ? 'Doc B (Modificado - Inserciones)'
+                              : 'Doc B (Modified - Additions)'}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-zinc-400 font-mono">
+                          {totalPages2} {isEs ? 'págs.' : 'pages'}
+                        </span>
+                      </div>
+
+                      <div
+                        ref={panel2Ref}
+                        onScroll={() => handlePanelScroll(2)}
+                        className="flex-1 bg-[#121215] overflow-y-auto p-4 flex flex-col items-center gap-4 custom-scrollbar"
+                      >
+                        {Array.from({ length: maxPages }, (_, i) => i + 1).map((pNum) => (
+                          <div
+                            key={pNum}
+                            className="w-full max-w-lg relative flex flex-col items-center"
+                            data-observe={pNum <= totalPages2 ? 'doc2' : undefined}
+                            data-page={pNum}
+                          >
+                            {/* Resaltado de adiciones en verde sobre la página */}
+                            {compareResult &&
+                              pNum <= totalPages2 &&
+                              (() => {
+                                const addedWords =
+                                  compareResult.pageDiffs
+                                    .find((pd) => pd.page === pNum)
+                                    ?.words.filter((w) => w.type === 'added') || [];
+
+                                return addedWords.length > 0 ? (
+                                  <div className="absolute inset-0 z-10 pointer-events-none">
+                                    {addedWords.map((w, idx) => (
+                                      <div
+                                        key={idx}
+                                        className={`absolute bg-emerald-500/40 border border-emerald-400/60 rounded-sm transition-all ${
+                                          activeDiffIdx >= 0 &&
+                                          filteredDiffWords[activeDiffIdx] === w
+                                            ? 'ring-2 ring-emerald-400 bg-emerald-500/70 scale-105 z-20 shadow-lg'
+                                            : ''
+                                        }`}
+                                        style={
+                                          w.bbox
+                                            ? {
+                                                left: `${w.bbox.x * (zoomLevel / 100)}px`,
+                                                top: `${w.bbox.y * (zoomLevel / 100)}px`,
+                                                width: `${w.bbox.width * (zoomLevel / 100)}px`,
+                                                height: `${w.bbox.height * (zoomLevel / 100)}px`,
+                                              }
+                                            : {
+                                                left: '5%',
+                                                top: `${5 + (idx % 10) * 8}%`,
+                                                width: '90%',
+                                                height: '6%',
+                                              }
+                                        }
+                                        title={`Añadido: ${w.text}`}
+                                      />
+                                    ))}
+                                  </div>
+                                ) : null;
+                              })()}
+
+                            {canvas2Urls[pNum] ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={canvas2Urls[pNum]}
+                                alt={`Doc B Page ${pNum}`}
+                                className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                              />
+                            ) : pNum <= totalPages2 ? (
+                              <div className="w-full h-72 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 text-xs font-mono">
+                                {isEs ? 'Cargando página B...' : 'Loading page B...'}
+                              </div>
+                            ) : (
+                              <div className="w-full h-72 bg-zinc-950/40 border border-dashed border-zinc-800 rounded-xl flex items-center justify-center text-zinc-600 text-xs font-mono">
+                                {isEs
+                                  ? 'Página no existente en Documento B'
+                                  : 'Page does not exist in Document B'}
+                              </div>
+                            )}
+                            <span className="text-[10px] text-zinc-500 mt-1 font-mono">
+                              {isEs ? 'Página' : 'Page'} {pNum}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 )}
 
-                <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-xl p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setZoomLevel((p) => Math.max(p - 25, 25))}
-                    className="p-1.5 hover:bg-zinc-800 rounded text-zinc-300 hover:text-white transition"
-                    title={isEs ? 'Reducir zoom' : 'Zoom out'}
-                  >
-                    <ZoomOut className="w-3.5 h-3.5" />
-                  </button>
-                  <span className="text-[10px] font-mono text-zinc-400 min-w-[36px] text-center">
-                    {zoomLevel}%
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setZoomLevel((p) => Math.min(p + 25, 250))}
-                    className="p-1.5 hover:bg-zinc-800 rounded text-zinc-300 hover:text-white transition"
-                    title={isEs ? 'Aumentar zoom' : 'Zoom in'}
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const url = canvas1Urls[1] || canvas2Urls[1] || null;
-                    if (url) setZoomModalImage(url);
-                  }}
-                  className="p-2 bg-zinc-900 hover:bg-zinc-800 rounded-xl border border-zinc-800 text-zinc-300 hover:text-white transition cursor-pointer"
-                  title={isEs ? 'Pantalla completa' : 'Fullscreen preview'}
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* CONTENEDOR CENTRAL DEL VISOR SEGÚN MODO */}
-            <div className="relative min-h-[460px]">
-              {/* MODO 1: LADO A LADO (SPLIT VIEW) */}
-              {viewMode === 'split' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 h-[55vh]">
-                  {/* PANEL DOCUMENTO A */}
-                  <div className="bg-[#09090b] border border-red-500/20 rounded-2xl overflow-hidden flex flex-col h-full shadow-inner">
-                    <div className="bg-zinc-900 border-b border-zinc-800 px-3 py-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
-                        <span className="text-xs font-bold text-red-400 font-mono uppercase">
-                          {isEs ? 'Doc A (Base - Eliminaciones)' : 'Doc A (Base - Removals)'}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-zinc-400 font-mono">
-                        {totalPages1} {isEs ? 'págs.' : 'pages'}
-                      </span>
-                    </div>
-
-                    <div
-                      ref={panel1Ref}
-                      onScroll={() => handlePanelScroll(1)}
-                      className="flex-1 bg-[#121215] overflow-y-auto p-4 flex flex-col items-center gap-4 custom-scrollbar"
-                    >
-                      {Array.from({ length: maxPages }, (_, i) => i + 1).map((pNum) => (
-                        <div
-                          key={pNum}
-                          id={`compare-page-${pNum}`}
-                          className="w-full max-w-lg relative flex flex-col items-center"
-                          data-observe="doc1"
-                          data-page={pNum}
-                        >
-                          {/* Resaltado de eliminaciones en rojo sobre la página */}
-                          {compareResult &&
-                            pNum <= totalPages1 &&
-                            (() => {
-                              const removedWords =
-                                compareResult.pageDiffs
-                                  .find((pd) => pd.page === pNum)
-                                  ?.words.filter((w) => w.type === 'removed') || [];
-
-                              return removedWords.length > 0 ? (
-                                <div className="absolute inset-0 z-10 pointer-events-none">
-                                  {removedWords.map((w, idx) => (
-                                    <div
-                                      key={idx}
-                                      className={`absolute bg-red-500/40 border border-red-400/60 rounded-sm transition-all ${
-                                        activeDiffIdx >= 0 && filteredDiffWords[activeDiffIdx] === w
-                                          ? 'ring-2 ring-red-400 bg-red-500/70 scale-105 z-20 shadow-lg'
-                                          : ''
-                                      }`}
-                                      style={
-                                        w.bbox
-                                          ? {
-                                              left: `${w.bbox.x * (zoomLevel / 100)}px`,
-                                              top: `${w.bbox.y * (zoomLevel / 100)}px`,
-                                              width: `${w.bbox.width * (zoomLevel / 100)}px`,
-                                              height: `${w.bbox.height * (zoomLevel / 100)}px`,
-                                            }
-                                          : {
-                                              left: '5%',
-                                              top: `${5 + (idx % 10) * 8}%`,
-                                              width: '90%',
-                                              height: '6%',
-                                            }
-                                      }
-                                      title={`Eliminado: ${w.text}`}
-                                    />
-                                  ))}
-                                </div>
-                              ) : null;
-                            })()}
-
-                          {canvas1Urls[pNum] ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={canvas1Urls[pNum]}
-                              alt={`Doc A Page ${pNum}`}
-                              className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
-                            />
-                          ) : pNum <= totalPages1 ? (
-                            <div className="w-full h-72 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 text-xs font-mono">
-                              {isEs ? 'Cargando página A...' : 'Loading page A...'}
-                            </div>
-                          ) : (
-                            <div className="w-full h-72 bg-zinc-950/40 border border-dashed border-zinc-800 rounded-xl flex items-center justify-center text-zinc-600 text-xs font-mono">
-                              {isEs
-                                ? 'Página no existente en Documento A'
-                                : 'Page does not exist in Document A'}
-                            </div>
-                          )}
-                          <span className="text-[10px] text-zinc-500 mt-1 font-mono">
-                            {isEs ? 'Página' : 'Page'} {pNum}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* PANEL DOCUMENTO B */}
-                  <div className="bg-[#09090b] border border-emerald-500/20 rounded-2xl overflow-hidden flex flex-col h-full shadow-inner">
-                    <div className="bg-zinc-900 border-b border-zinc-800 px-3 py-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                        <span className="text-xs font-bold text-emerald-400 font-mono uppercase">
-                          {isEs
-                            ? 'Doc B (Modificado - Inserciones)'
-                            : 'Doc B (Modified - Additions)'}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-zinc-400 font-mono">
-                        {totalPages2} {isEs ? 'págs.' : 'pages'}
-                      </span>
-                    </div>
-
-                    <div
-                      ref={panel2Ref}
-                      onScroll={() => handlePanelScroll(2)}
-                      className="flex-1 bg-[#121215] overflow-y-auto p-4 flex flex-col items-center gap-4 custom-scrollbar"
-                    >
-                      {Array.from({ length: maxPages }, (_, i) => i + 1).map((pNum) => (
-                        <div
-                          key={pNum}
-                          className="w-full max-w-lg relative flex flex-col items-center"
-                          data-observe="doc2"
-                          data-page={pNum}
-                        >
-                          {/* Resaltado de adiciones en verde sobre la página */}
-                          {compareResult &&
-                            pNum <= totalPages2 &&
-                            (() => {
-                              const addedWords =
-                                compareResult.pageDiffs
-                                  .find((pd) => pd.page === pNum)
-                                  ?.words.filter((w) => w.type === 'added') || [];
-
-                              return addedWords.length > 0 ? (
-                                <div className="absolute inset-0 z-10 pointer-events-none">
-                                  {addedWords.map((w, idx) => (
-                                    <div
-                                      key={idx}
-                                      className={`absolute bg-emerald-500/40 border border-emerald-400/60 rounded-sm transition-all ${
-                                        activeDiffIdx >= 0 && filteredDiffWords[activeDiffIdx] === w
-                                          ? 'ring-2 ring-emerald-400 bg-emerald-500/70 scale-105 z-20 shadow-lg'
-                                          : ''
-                                      }`}
-                                      style={
-                                        w.bbox
-                                          ? {
-                                              left: `${w.bbox.x * (zoomLevel / 100)}px`,
-                                              top: `${w.bbox.y * (zoomLevel / 100)}px`,
-                                              width: `${w.bbox.width * (zoomLevel / 100)}px`,
-                                              height: `${w.bbox.height * (zoomLevel / 100)}px`,
-                                            }
-                                          : {
-                                              left: '5%',
-                                              top: `${5 + (idx % 10) * 8}%`,
-                                              width: '90%',
-                                              height: '6%',
-                                            }
-                                      }
-                                      title={`Añadido: ${w.text}`}
-                                    />
-                                  ))}
-                                </div>
-                              ) : null;
-                            })()}
-
-                          {canvas2Urls[pNum] ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={canvas2Urls[pNum]}
-                              alt={`Doc B Page ${pNum}`}
-                              className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
-                            />
-                          ) : pNum <= totalPages2 ? (
-                            <div className="w-full h-72 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 text-xs font-mono">
-                              {isEs ? 'Cargando página B...' : 'Loading page B...'}
-                            </div>
-                          ) : (
-                            <div className="w-full h-72 bg-zinc-950/40 border border-dashed border-zinc-800 rounded-xl flex items-center justify-center text-zinc-600 text-xs font-mono">
-                              {isEs
-                                ? 'Página no existente en Documento B'
-                                : 'Page does not exist in Document B'}
-                            </div>
-                          )}
-                          <span className="text-[10px] text-zinc-500 mt-1 font-mono">
-                            {isEs ? 'Página' : 'Page'} {pNum}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* MODO 2: CORTINA DESLIZANTE (INTERACTIVE DIFF SLIDER) */}
-              {viewMode === 'slider' && (
-                <div className="flex flex-col items-center gap-4">
-                  {/* Selector de página para la cortina */}
-                  <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-4 py-2 rounded-2xl font-mono text-xs">
-                    <button
-                      type="button"
-                      disabled={sliderPage <= 1}
-                      onClick={() => setSliderPage((p) => Math.max(1, p - 1))}
-                      className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
-                    >
-                      <ChevronUp className="w-4 h-4 -rotate-90" />
-                    </button>
-                    <span className="text-white font-bold">
-                      {isEs ? 'Página' : 'Page'} {sliderPage} / {maxPages || 1}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={sliderPage >= maxPages}
-                      onClick={() => setSliderPage((p) => Math.min(maxPages, p + 1))}
-                      className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
-                    >
-                      <ChevronDown className="w-4 h-4 -rotate-90" />
-                    </button>
-                    <span className="text-[10px] text-zinc-400 border-l border-zinc-700 pl-3">
-                      {isEs ? 'Arrastra la barra vertical para comparar' : 'Drag slider to compare'}
-                    </span>
-                  </div>
-
-                  {/* Contenedor del Slider con clipPath */}
-                  <div
-                    ref={sliderContainerRef}
-                    onMouseDown={() => setIsDraggingSlider(true)}
-                    onTouchStart={() => setIsDraggingSlider(true)}
-                    className="relative max-w-2xl w-full select-none cursor-ew-resize overflow-hidden rounded-2xl shadow-2xl border border-zinc-700 bg-zinc-950"
-                  >
-                    {/* Capa Inferior: Documento A */}
-                    {canvas1Urls[sliderPage] ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={canvas1Urls[sliderPage]}
-                        alt={`Doc A Page ${sliderPage}`}
-                        className="w-full h-auto block pointer-events-none bg-white"
-                      />
-                    ) : (
-                      <div className="w-full h-96 flex items-center justify-center text-zinc-500 font-mono text-xs">
-                        {isEs ? 'Cargando Documento A...' : 'Loading Document A...'}
-                      </div>
-                    )}
-
-                    {/* Capa Superior: Documento B (con clip-path recortado) */}
-                    {canvas2Urls[sliderPage] && (
-                      <div
-                        className="absolute inset-0 pointer-events-none"
-                        style={{
-                          clipPath: `inset(0 0 0 ${sliderPosition}%)`,
-                        }}
+                {/* MODO 2: CORTINA DESLIZANTE (INTERACTIVE DIFF SLIDER) */}
+                {viewMode === 'slider' && (
+                  <div className="flex flex-col items-center gap-4">
+                    {/* Selector de página para la cortina */}
+                    <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-4 py-2 rounded-2xl font-mono text-xs">
+                      <button
+                        type="button"
+                        disabled={sliderPage <= 1}
+                        onClick={() => setSliderPage((p) => Math.max(1, p - 1))}
+                        className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={canvas2Urls[sliderPage]}
-                          alt={`Doc B Page ${sliderPage}`}
-                          className="w-full h-auto block bg-white"
-                        />
-                      </div>
-                    )}
+                        <ChevronUp className="w-4 h-4 -rotate-90" />
+                      </button>
+                      <span className="text-white font-bold">
+                        {isEs ? 'Página' : 'Page'} {sliderPage} / {maxPages || 1}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={sliderPage >= maxPages}
+                        onClick={() => setSliderPage((p) => Math.min(maxPages, p + 1))}
+                        className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
+                      >
+                        <ChevronDown className="w-4 h-4 -rotate-90" />
+                      </button>
+                      <span className="text-[10px] text-zinc-400 border-l border-zinc-700 pl-3">
+                        {isEs
+                          ? 'Arrastra la barra vertical para comparar'
+                          : 'Drag slider to compare'}
+                      </span>
+                    </div>
 
-                    {/* Línea divisoria y tirador del slider */}
+                    {/* Contenedor del Slider con clipPath */}
                     <div
-                      className="absolute top-0 bottom-0 w-1 bg-white cursor-ew-resize shadow-[0_0_10px_rgba(0,0,0,0.8)]"
-                      style={{ left: `${sliderPosition}%` }}
+                      ref={sliderContainerRef}
+                      onMouseDown={() => setIsDraggingSlider(true)}
+                      onTouchStart={() => setIsDraggingSlider(true)}
+                      className="relative max-w-2xl w-full select-none cursor-ew-resize overflow-hidden rounded-2xl shadow-2xl border border-zinc-700 bg-zinc-950"
                     >
-                      <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-black shadow-xl flex items-center justify-center border-2 border-black/20">
-                        <ArrowLeftRight className="w-3.5 h-3.5" />
-                      </div>
-                    </div>
-
-                    {/* Etiquetas indicadoras */}
-                    <div className="absolute top-3 left-3 bg-red-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none font-mono">
-                      Doc A (Original)
-                    </div>
-                    <div className="absolute top-3 right-3 bg-emerald-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none font-mono">
-                      Doc B (Modificado)
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* MODO 3: MAPA DE CALOR (HEATMAP OVERLAY) */}
-              {viewMode === 'heatmap' && (
-                <div className="flex flex-col items-center gap-4">
-                  <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-4 py-2 rounded-2xl font-mono text-xs">
-                    <button
-                      type="button"
-                      disabled={sliderPage <= 1}
-                      onClick={() => setSliderPage((p) => Math.max(1, p - 1))}
-                      className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
-                    >
-                      <ChevronUp className="w-4 h-4 -rotate-90" />
-                    </button>
-                    <span className="text-white font-bold">
-                      {isEs ? 'Página' : 'Page'} {sliderPage} / {maxPages || 1}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={sliderPage >= maxPages}
-                      onClick={() => setSliderPage((p) => Math.min(maxPages, p + 1))}
-                      className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
-                    >
-                      <ChevronDown className="w-4 h-4 -rotate-90" />
-                    </button>
-                    <span className="text-[10px] text-zinc-400 border-l border-zinc-700 pl-3">
-                      {isEs ? 'Píxeles rojos = alteración visual' : 'Red pixels = visual diff'}
-                    </span>
-                  </div>
-
-                  <div className="relative max-w-2xl w-full rounded-2xl shadow-2xl border border-zinc-700 bg-zinc-950 overflow-hidden">
-                    {canvas2Urls[sliderPage] || canvas1Urls[sliderPage] ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={canvas2Urls[sliderPage] || canvas1Urls[sliderPage]}
-                        alt={`Heatmap Page ${sliderPage}`}
-                        className="w-full h-auto block bg-white opacity-90"
-                      />
-                    ) : (
-                      <div className="w-full h-96 flex items-center justify-center text-zinc-500 font-mono text-xs">
-                        {isEs ? 'Cargando página...' : 'Loading page...'}
-                      </div>
-                    )}
-
-                    {/* Capa de heatmap si está disponible */}
-                    {compareResult?.pageDiffs.find((p) => p.page === sliderPage)
-                      ?.heatmapDataUrl && (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={
-                          compareResult.pageDiffs.find((p) => p.page === sliderPage)!
-                            .heatmapDataUrl!
-                        }
-                        alt="Heatmap overlay"
-                        className="absolute inset-0 w-full h-full object-cover mix-blend-multiply pointer-events-none"
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* MODO 4: SOLO DOCUMENTO A */}
-              {viewMode === 'docA' && (
-                <div className="flex flex-col items-center gap-4 max-h-[55vh] overflow-y-auto custom-scrollbar p-2">
-                  {Array.from({ length: totalPages1 || 1 }, (_, i) => i + 1).map((pNum) => (
-                    <div key={pNum} className="w-full max-w-xl flex flex-col items-center">
-                      {canvas1Urls[pNum] ? (
+                      {/* Capa Inferior: Documento A */}
+                      {canvas1Urls[sliderPage] ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={canvas1Urls[pNum]}
-                          alt={`Doc A Page ${pNum}`}
-                          className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                          src={canvas1Urls[sliderPage]}
+                          alt={`Doc A Page ${sliderPage}`}
+                          className="w-full h-auto block pointer-events-none bg-white"
                         />
                       ) : (
-                        <div className="w-full h-80 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 font-mono text-xs">
-                          {isEs ? 'Cargando...' : 'Loading...'}
+                        <div className="w-full h-96 flex items-center justify-center text-zinc-500 font-mono text-xs">
+                          {isEs ? 'Cargando Documento A...' : 'Loading Document A...'}
                         </div>
                       )}
-                      <span className="text-[10px] text-zinc-500 mt-1 font-mono">
-                        {isEs ? 'Página' : 'Page'} {pNum}
+
+                      {/* Capa Superior: Documento B (con clip-path recortado) */}
+                      {canvas2Urls[sliderPage] && (
+                        <div
+                          className="absolute inset-0 pointer-events-none"
+                          style={{
+                            clipPath: `inset(0 0 0 ${sliderPosition}%)`,
+                          }}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={canvas2Urls[sliderPage]}
+                            alt={`Doc B Page ${sliderPage}`}
+                            className="w-full h-auto block bg-white"
+                          />
+                        </div>
+                      )}
+
+                      {/* Línea divisoria y tirador del slider */}
+                      <div
+                        className="absolute top-0 bottom-0 w-1 bg-white cursor-ew-resize shadow-[0_0_10px_rgba(0,0,0,0.8)]"
+                        style={{ left: `${sliderPosition}%` }}
+                      >
+                        <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-black shadow-xl flex items-center justify-center border-2 border-black/20">
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                        </div>
+                      </div>
+
+                      {/* Etiquetas indicadoras */}
+                      <div className="absolute top-3 left-3 bg-red-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none font-mono">
+                        Doc A (Original)
+                      </div>
+                      <div className="absolute top-3 right-3 bg-emerald-500/80 text-white text-[10px] font-bold px-2 py-0.5 rounded shadow pointer-events-none font-mono">
+                        Doc B (Modificado)
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* MODO 3: MAPA DE CALOR (HEATMAP OVERLAY) */}
+                {viewMode === 'heatmap' && (
+                  <div className="flex flex-col items-center gap-4">
+                    <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-800 px-4 py-2 rounded-2xl font-mono text-xs">
+                      <button
+                        type="button"
+                        disabled={sliderPage <= 1}
+                        onClick={() => setSliderPage((p) => Math.max(1, p - 1))}
+                        className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
+                      >
+                        <ChevronUp className="w-4 h-4 -rotate-90" />
+                      </button>
+                      <span className="text-white font-bold">
+                        {isEs ? 'Página' : 'Page'} {sliderPage} / {maxPages || 1}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={sliderPage >= maxPages}
+                        onClick={() => setSliderPage((p) => Math.min(maxPages, p + 1))}
+                        className="p-1 hover:bg-zinc-800 disabled:opacity-30 rounded text-zinc-300"
+                      >
+                        <ChevronDown className="w-4 h-4 -rotate-90" />
+                      </button>
+                      <span className="text-[10px] text-zinc-400 border-l border-zinc-700 pl-3">
+                        {isEs ? 'Píxeles rojos = alteración visual' : 'Red pixels = visual diff'}
                       </span>
                     </div>
-                  ))}
-                </div>
-              )}
 
-              {/* MODO 5: SOLO DOCUMENTO B */}
-              {viewMode === 'docB' && (
-                <div className="flex flex-col items-center gap-4 max-h-[55vh] overflow-y-auto custom-scrollbar p-2">
-                  {Array.from({ length: totalPages2 || 1 }, (_, i) => i + 1).map((pNum) => (
-                    <div key={pNum} className="w-full max-w-xl flex flex-col items-center">
-                      {canvas2Urls[pNum] ? (
+                    <div className="relative max-w-2xl w-full rounded-2xl shadow-2xl border border-zinc-700 bg-zinc-950 overflow-hidden">
+                      {canvas2Urls[sliderPage] || canvas1Urls[sliderPage] ? (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
-                          src={canvas2Urls[pNum]}
-                          alt={`Doc B Page ${pNum}`}
-                          className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                          src={canvas2Urls[sliderPage] || canvas1Urls[sliderPage]}
+                          alt={`Heatmap Page ${sliderPage}`}
+                          className="w-full h-auto block bg-white opacity-90"
                         />
                       ) : (
-                        <div className="w-full h-80 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 font-mono text-xs">
-                          {isEs ? 'Cargando...' : 'Loading...'}
+                        <div className="w-full h-96 flex items-center justify-center text-zinc-500 font-mono text-xs">
+                          {isEs ? 'Cargando página...' : 'Loading page...'}
                         </div>
                       )}
-                      <span className="text-[10px] text-zinc-500 mt-1 font-mono">
-                        {isEs ? 'Página' : 'Page'} {pNum}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            {/* Pie del Visor con Nombres de Archivos y Similitud */}
-            <div className="pt-3 mt-4 border-t border-zinc-800 flex items-center justify-between text-[11px] font-mono text-zinc-400">
-              <div className="flex items-center gap-3">
-                <span className="text-red-400 font-bold truncate max-w-[200px]">
-                  A: {fileA ? fileA.name : isEs ? 'Pendiente' : 'Pending'}
-                </span>
-                <span>•</span>
-                <span className="text-emerald-400 font-bold truncate max-w-[200px]">
-                  B: {fileB ? fileB.name : isEs ? 'Pendiente' : 'Pending'}
-                </span>
+                      {/* Capa de heatmap si está disponible */}
+                      {compareResult?.pageDiffs.find((p) => p.page === sliderPage)
+                        ?.heatmapDataUrl && (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={
+                            compareResult.pageDiffs.find((p) => p.page === sliderPage)!
+                              .heatmapDataUrl!
+                          }
+                          alt="Heatmap overlay"
+                          className="absolute inset-0 w-full h-full object-cover mix-blend-multiply pointer-events-none"
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* MODO 4: SOLO DOCUMENTO A */}
+                {viewMode === 'docA' && (
+                  <div className="flex flex-col items-center gap-4 max-h-[55vh] overflow-y-auto custom-scrollbar p-2">
+                    {Array.from({ length: totalPages1 || 1 }, (_, i) => i + 1).map((pNum) => (
+                      <div
+                        key={pNum}
+                        className="w-full max-w-xl flex flex-col items-center"
+                        data-observe="doc1"
+                        data-page={pNum}
+                      >
+                        {canvas1Urls[pNum] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={canvas1Urls[pNum]}
+                            alt={`Doc A Page ${pNum}`}
+                            className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                          />
+                        ) : (
+                          <div className="w-full h-80 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 font-mono text-xs">
+                            {isEs ? 'Cargando...' : 'Loading...'}
+                          </div>
+                        )}
+                        <span className="text-[10px] text-zinc-500 mt-1 font-mono">
+                          {isEs ? 'Página' : 'Page'} {pNum}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* MODO 5: SOLO DOCUMENTO B */}
+                {viewMode === 'docB' && (
+                  <div className="flex flex-col items-center gap-4 max-h-[55vh] overflow-y-auto custom-scrollbar p-2">
+                    {Array.from({ length: totalPages2 || 1 }, (_, i) => i + 1).map((pNum) => (
+                      <div
+                        key={pNum}
+                        className="w-full max-w-xl flex flex-col items-center"
+                        data-observe="doc2"
+                        data-page={pNum}
+                      >
+                        {canvas2Urls[pNum] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={canvas2Urls[pNum]}
+                            alt={`Doc B Page ${pNum}`}
+                            className="w-full h-auto rounded-xl shadow-lg border border-zinc-800 bg-white"
+                          />
+                        ) : (
+                          <div className="w-full h-80 bg-zinc-900 rounded-xl flex items-center justify-center text-zinc-500 font-mono text-xs">
+                            {isEs ? 'Cargando...' : 'Loading...'}
+                          </div>
+                        )}
+                        <span className="text-[10px] text-zinc-500 mt-1 font-mono">
+                          {isEs ? 'Página' : 'Page'} {pNum}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              {compareResult && (
-                <span className="text-white font-bold bg-zinc-900 border border-zinc-700 px-3 py-1 rounded-full">
-                  {compareResult.globalSimilarityPercent}%{' '}
-                  {isEs ? 'similitud global' : 'similarity'}
-                </span>
-              )}
+
+              {/* Pie del Visor con Nombres de Archivos y Similitud */}
+              <div className="pt-3 mt-4 border-t border-zinc-800 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                <div className="flex items-center gap-3">
+                  <span className="text-red-400 font-bold truncate max-w-[200px]">
+                    A: {fileA ? fileA.name : isEs ? 'Pendiente' : 'Pending'}
+                  </span>
+                  <span>•</span>
+                  <span className="text-emerald-400 font-bold truncate max-w-[200px]">
+                    B: {fileB ? fileB.name : isEs ? 'Pendiente' : 'Pending'}
+                  </span>
+                </div>
+                {compareResult && (
+                  <span className="text-white font-bold bg-zinc-900 border border-zinc-700 px-3 py-1 rounded-full">
+                    {compareResult.globalSimilarityPercent}%{' '}
+                    {isEs ? 'similitud global' : 'similarity'}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* SECCIÓN 3: PANEL DE CONTROL DE COMPARACIÓN Y OPCIONES AVANZADAS */}
-          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 rounded-3xl p-6 shadow-2xl relative overflow-hidden">
+          {/* SECCIÓN 002: CONFIGURACIÓN DE COMPARACIÓN (MODELO 3 COLUMNAS UNIR PDF) */}
+          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden space-y-6">
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-            <div className="flex items-center justify-between mb-6 pb-4 border-b border-zinc-800">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
               <div>
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block mb-0.5">
-                  002 / CONTROL FORENSE Y PARÁMETROS DE COMPARACIÓN
+                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider font-semibold block mb-1">
+                  {isEs ? '002 / CONFIGURACIÓN DE COMPARACIÓN' : '002 / COMPARISON CONFIGURATION'}
                 </span>
                 <h2 className="text-xl font-bold text-white tracking-tight font-sans uppercase flex items-center gap-2">
                   <GitCompare className="w-5 h-5 text-white" />
                   <span>
-                    {isEs ? 'MOTOR DE COMPARACIÓN EMPRESARIAL' : 'ENTERPRISE COMPARISON ENGINE'}
+                    {isEs
+                      ? 'PARÁMETROS FORENSES Y EXPLORACIÓN DE CAMBIOS'
+                      : 'FORENSIC PARAMETERS & DIFF EXPLORER'}
                   </span>
                 </h2>
               </div>
-              <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
-                <span className="flex items-center gap-1.5 text-[10px]">
-                  <span
-                    className={`w-2 h-2 rounded-full ${isComparing ? 'bg-yellow-400 animate-pulse' : 'bg-emerald-400'}`}
-                  />
-                  {isComparing
-                    ? isEs
-                      ? 'Procesando Myers Diff...'
-                      : 'Processing Myers Diff...'
-                    : isEs
-                      ? 'Motor Listo'
-                      : 'Engine Ready'}
-                </span>
-                <span className="flex items-center gap-1 text-white ml-3">
-                  <Database className="w-3.5 h-3.5" />
-                  100% Local (RAM)
-                </span>
+              <div className="flex items-center gap-2 font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{isEs ? 'Comparación 100% en RAM local' : '100% Local RAM Compare'}</span>
               </div>
             </div>
 
@@ -2169,26 +2343,26 @@ export default function PdfComparator() {
               </div>
             )}
 
-            {/* GRID DE PARÁMETROS Y BUSCADOR */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-              {/* Opciones avanzadas de normalización */}
-              <div className="bg-[#121217] border border-zinc-700/80 rounded-2xl p-5 space-y-4 shadow-inner">
-                <div className="flex items-center gap-2 text-xs font-bold text-white font-mono tracking-wider border-b border-zinc-800 pb-3 uppercase">
-                  <SlidersHorizontal className="w-4 h-4 text-white" />
-                  <span>{isEs ? 'OPCIONES DE ANÁLISIS FORENSE' : 'FORENSIC ANALYSIS OPTIONS'}</span>
-                </div>
+            {/* 3 COLUMNAS DE CONFIGURACIÓN (MODELO ORGANIZAR) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 font-mono">
+              {/* COLUMNA 1: OPCIONES DE ANÁLISIS FORENSE */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3">
+                <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
+                  <span>{isEs ? '1. ANÁLISIS FORENSE' : '1. FORENSIC ANALYSIS'}</span>
+                </label>
 
                 <div>
-                  <label className="text-[10px] font-bold text-zinc-400 block mb-2 font-mono tracking-widest uppercase">
-                    {isEs ? 'Sensibilidad de Análisis' : 'Analysis Sensitivity'}
-                  </label>
-                  <div className="grid grid-cols-3 gap-2 font-mono text-xs">
+                  <span className="text-[10px] font-bold text-zinc-400 block mb-1.5 uppercase">
+                    {isEs ? 'Sensibilidad' : 'Sensitivity'}
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5 text-xs">
                     {(['strict', 'normal', 'loose'] as const).map((s) => (
                       <button
                         key={s}
                         type="button"
                         onClick={() => setCompareSensitivity(s)}
-                        className={`py-2 px-3 rounded-xl border font-bold transition-all cursor-pointer text-center ${
+                        className={`py-2 px-2 rounded-xl border font-bold transition-all cursor-pointer text-center ${
                           compareSensitivity === s
                             ? 'bg-white text-black border-white shadow-sm'
                             : 'bg-zinc-900 border-white/10 text-zinc-400 hover:text-white hover:border-zinc-600'
@@ -2199,9 +2373,7 @@ export default function PdfComparator() {
                             ? 'Estricta'
                             : 'Strict'
                           : s === 'normal'
-                            ? isEs
-                              ? 'Normal'
-                              : 'Normal'
+                            ? 'Normal'
                             : isEs
                               ? 'Flexible'
                               : 'Loose'}
@@ -2210,23 +2382,21 @@ export default function PdfComparator() {
                   </div>
                 </div>
 
-                <div className="space-y-2.5 text-xs font-sans">
+                <div className="space-y-2 text-xs">
                   <div
                     onClick={() => setEnableVisualDiff((v) => !v)}
-                    className="flex items-center justify-between p-3 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition shadow-sm"
+                    className="flex items-center justify-between p-2.5 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition"
                   >
                     <div>
-                      <p className="text-xs font-bold text-white">
+                      <p className="text-[11px] font-bold text-white font-sans">
                         {isEs ? 'Detección visual pixel a pixel' : 'Visual pixel diff'}
                       </p>
-                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                        {isEs
-                          ? 'Compara imágenes, sellos y firmas'
-                          : 'Compare graphics & signature shifts'}
+                      <p className="text-[10px] text-zinc-500">
+                        {isEs ? 'Compara sellos e imágenes' : 'Compare graphics & seals'}
                       </p>
                     </div>
                     <div
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${enableVisualDiff ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all shrink-0 ${enableVisualDiff ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${enableVisualDiff ? 'left-4' : 'left-0.5'}`}
@@ -2236,18 +2406,18 @@ export default function PdfComparator() {
 
                   <div
                     onClick={() => setIgnoreCase((v) => !v)}
-                    className="flex items-center justify-between p-3 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition shadow-sm"
+                    className="flex items-center justify-between p-2.5 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition"
                   >
                     <div>
-                      <p className="text-xs font-bold text-white">
-                        {isEs ? 'Ignorar mayúsculas / minúsculas' : 'Ignore case differences'}
+                      <p className="text-[11px] font-bold text-white font-sans">
+                        {isEs ? 'Ignorar mayúsculas / minúsculas' : 'Ignore case'}
                       </p>
-                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                        {isEs ? 'Omite diferencias de capitalización' : 'Disregard letter casing'}
+                      <p className="text-[10px] text-zinc-500">
+                        {isEs ? 'Omite capitalización' : 'Skip letter casing'}
                       </p>
                     </div>
                     <div
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${ignoreCase ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all shrink-0 ${ignoreCase ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${ignoreCase ? 'left-4' : 'left-0.5'}`}
@@ -2257,18 +2427,18 @@ export default function PdfComparator() {
 
                   <div
                     onClick={() => setIgnorePunctuation((v) => !v)}
-                    className="flex items-center justify-between p-3 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition shadow-sm"
+                    className="flex items-center justify-between p-2.5 bg-zinc-900/80 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition"
                   >
                     <div>
-                      <p className="text-xs font-bold text-white">
+                      <p className="text-[11px] font-bold text-white font-sans">
                         {isEs ? 'Ignorar puntuación' : 'Ignore punctuation'}
                       </p>
-                      <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                        {isEs ? 'Omite comas, puntos y guiones' : 'Skip commas, periods & hyphens'}
+                      <p className="text-[10px] text-zinc-500">
+                        {isEs ? 'Omite comas y puntos' : 'Skip punctuation marks'}
                       </p>
                     </div>
                     <div
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${ignorePunctuation ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all shrink-0 ${ignorePunctuation ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${ignorePunctuation ? 'left-4' : 'left-0.5'}`}
@@ -2278,22 +2448,21 @@ export default function PdfComparator() {
                 </div>
               </div>
 
-              {/* Explorador reactivo de diferencias */}
-              <div className="bg-[#121217] border border-zinc-700/80 rounded-2xl p-5 space-y-4 shadow-inner flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between border-b border-zinc-800 pb-3 mb-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-white font-mono tracking-wider uppercase">
-                      <Search className="w-4 h-4 text-white" />
-                      <span>{isEs ? 'EXPLORADOR DE CAMBIOS' : 'CHANGES EXPLORER'}</span>
-                    </div>
-
+              {/* COLUMNA 2: EXPLORADOR REACTIVO DE DIFERENCIAS */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3 flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                      <Search className="w-3.5 h-3.5 text-white" />
+                      <span>{isEs ? '2. EXPLORADOR DE CAMBIOS' : '2. DIFF EXPLORER'}</span>
+                    </label>
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => setFilterType('all')}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-mono border transition ${
+                        className={`px-2 py-0.5 rounded-lg text-[10px] border transition ${
                           filterType === 'all'
-                            ? 'bg-white text-black font-bold'
+                            ? 'bg-white text-black font-bold border-white'
                             : 'bg-zinc-900 border-zinc-800 text-zinc-400'
                         }`}
                       >
@@ -2302,45 +2471,41 @@ export default function PdfComparator() {
                       <button
                         type="button"
                         onClick={() => setFilterType('removed')}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-mono border transition ${
+                        className={`px-2 py-0.5 rounded-lg text-[10px] border transition ${
                           filterType === 'removed'
                             ? 'bg-red-500/20 border-red-500/40 text-red-400 font-bold'
                             : 'bg-zinc-900 border-zinc-800 text-zinc-400'
                         }`}
                       >
-                        - Del
+                        -Del
                       </button>
                       <button
                         type="button"
                         onClick={() => setFilterType('added')}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-mono border transition ${
+                        className={`px-2 py-0.5 rounded-lg text-[10px] border transition ${
                           filterType === 'added'
                             ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 font-bold'
                             : 'bg-zinc-900 border-zinc-800 text-zinc-400'
                         }`}
                       >
-                        + Add
+                        +Add
                       </button>
                     </div>
                   </div>
 
-                  {/* Input de Búsqueda */}
-                  <div className="relative mb-3 font-mono">
+                  <div className="relative">
                     <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       id="cmp-search-input"
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder={
-                        isEs ? 'Buscar palabra o cláusula modificada...' : 'Search word or diff...'
-                      }
+                      placeholder={isEs ? 'Buscar palabra o cláusula...' : 'Search word or diff...'}
                       className="w-full bg-zinc-900 border border-white/10 rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-white/30"
                     />
                   </div>
 
-                  {/* Lista de páginas y discrepancias */}
-                  <div className="overflow-y-auto max-h-[190px] space-y-2 pr-1 custom-scrollbar">
+                  <div className="overflow-y-auto max-h-[195px] space-y-1.5 pr-1 custom-scrollbar">
                     {compareResult ? (
                       filteredDiffWords.length > 0 ? (
                         filteredDiffWords.slice(0, 35).map((w, i) => (
@@ -2355,84 +2520,162 @@ export default function PdfComparator() {
                                 setSliderPage(w.page);
                               }
                             }}
-                            className={`p-2 rounded-xl border text-[11px] font-mono flex items-center justify-between cursor-pointer transition ${
+                            className={`p-2 rounded-xl border text-[11px] flex items-center justify-between cursor-pointer transition ${
                               w.type === 'removed'
                                 ? 'bg-red-500/10 border-red-500/20 hover:border-red-500/50 text-red-300'
                                 : 'bg-emerald-500/10 border-emerald-500/20 hover:border-emerald-500/50 text-emerald-300'
                             }`}
                           >
-                            <span className="truncate max-w-[280px]">
+                            <span className="truncate max-w-[220px]">
                               <span className="font-bold mr-1.5">
                                 {w.type === 'removed' ? '[-]' : '[+]'}
                               </span>
                               {w.text}
                             </span>
-                            <span className="text-[10px] text-zinc-500 flex-shrink-0">
+                            <span className="text-[10px] text-zinc-500 shrink-0">
                               {isEs ? 'Pág.' : 'Pg.'} {w.page}
                             </span>
                           </div>
                         ))
                       ) : (
-                        <div className="text-center py-6 text-zinc-500 font-mono text-xs">
-                          {isEs
-                            ? 'No se encontraron diferencias con ese filtro'
-                            : 'No differences match filter'}
+                        <div className="text-center py-6 text-zinc-500 text-xs">
+                          {isEs ? 'Sin diferencias con ese filtro' : 'No differences match filter'}
                         </div>
                       )
                     ) : (
-                      <div className="text-center py-8 text-zinc-500 font-mono text-xs">
+                      <div className="text-center py-8 text-zinc-500 text-xs leading-relaxed">
                         {isEs
-                          ? 'Inicia la comparación para explorar las discrepancias'
-                          : 'Start comparison to explore differences'}
+                          ? 'Inicia la comparación debajo para explorar las discrepancias.'
+                          : 'Start comparison below to explore differences.'}
                       </div>
                     )}
                   </div>
                 </div>
+              </div>
 
-                {/* Atajos de teclado desplegables */}
-                <div className="pt-2 border-t border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => setShowShortcuts(!showShortcuts)}
-                    className="flex items-center gap-1.5 text-zinc-400 hover:text-white text-[11px] font-mono transition"
-                  >
-                    <Keyboard className="w-3.5 h-3.5" />
-                    <span>{isEs ? 'Ver atajos de teclado' : 'Keyboard shortcuts'}</span>
-                  </button>
-                  <AnimatePresence>
-                    {showShortcuts && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="overflow-hidden mt-2"
+              {/* COLUMNA 3: EXPORTACIÓN FORENSE Y ATAJOS */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3 flex flex-col justify-between md:col-span-2 lg:col-span-1">
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <FileDown className="w-3.5 h-3.5 text-white" />
+                    <span>{isEs ? '3. EXPORTACIÓN Y ATAJOS' : '3. EXPORT & SHORTCUTS'}</span>
+                  </label>
+
+                  {compareResult ? (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={downloadPdfReport}
+                        disabled={isGeneratingPdfReport}
+                        className="w-full bg-zinc-900 hover:bg-zinc-800 border border-white/15 hover:border-white/40 text-white font-bold text-xs py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
                       >
-                        <div className="grid grid-cols-2 gap-2 bg-zinc-950 p-2.5 rounded-xl border border-zinc-800 font-mono text-[10px]">
-                          {[
-                            ['Ctrl+Enter', isEs ? 'Comparar' : 'Compare'],
-                            ['Esc', isEs ? 'Cancelar' : 'Cancel'],
-                            ['Ctrl+←/→', isEs ? 'Navegar diffs' : 'Navigate diffs'],
-                            ['Ctrl+S', isEs ? 'Sync scroll' : 'Sync scroll'],
-                            ['Ctrl+F', isEs ? 'Buscar' : 'Search'],
-                          ].map(([k, d]) => (
-                            <div key={k} className="flex items-center gap-1.5">
-                              <kbd className="bg-zinc-800 border border-white/10 px-1.5 py-0.5 rounded text-white font-bold text-[9px]">
-                                {k}
-                              </kbd>
-                              <span className="text-zinc-400">{d}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                        {isGeneratingPdfReport ? (
+                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                        ) : (
+                          <FileDown className="w-4 h-4 text-emerald-400" />
+                        )}
+                        <span>
+                          {isGeneratingPdfReport
+                            ? isEs
+                              ? 'Generando PDF...'
+                              : 'Generating PDF...'
+                            : isEs
+                              ? 'Reporte PDF Ejecutivo'
+                              : 'Executive PDF Report'}
+                        </span>
+                      </button>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={downloadTxtReport}
+                          className="bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <FileDown className="w-3.5 h-3.5" />
+                          <span>TXT</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={downloadJsonReport}
+                          className="bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 font-bold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <FileCode className="w-3.5 h-3.5" />
+                          <span>JSON</span>
+                        </button>
+                      </div>
+
+                      {completedResult && (
+                        <button
+                          type="button"
+                          onClick={() => setShowSuccessView(true)}
+                          className="w-full bg-zinc-900 hover:bg-zinc-800 border border-emerald-500/30 text-emerald-300 font-bold text-xs py-2 px-3 rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>
+                            {isEs ? 'Ver Certificado SHA-256' : 'View SHA-256 Certificate'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-zinc-900/70 border border-white/10 text-[11px] text-zinc-400 leading-relaxed">
+                      {isEs
+                        ? 'Al finalizar el análisis se habilitarán las exportaciones TXT, JSON y PDF ejecutivo con firmas SHA-256.'
+                        : 'Once compared, TXT, JSON and Executive PDF reports with SHA-256 checksums will unlock here.'}
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setShowShortcuts(!showShortcuts)}
+                      className="flex items-center gap-1.5 text-zinc-400 hover:text-white text-[11px] transition cursor-pointer"
+                    >
+                      <Keyboard className="w-3.5 h-3.5" />
+                      <span>{isEs ? 'Ver atajos de teclado' : 'Keyboard shortcuts'}</span>
+                    </button>
+                    <AnimatePresence>
+                      {showShortcuts && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden mt-2"
+                        >
+                          <div className="grid grid-cols-1 gap-1.5 bg-zinc-900 p-2.5 rounded-xl border border-zinc-800 text-[10px]">
+                            {[
+                              ['Ctrl+Enter', isEs ? 'Comparar' : 'Compare'],
+                              ['Esc', isEs ? 'Cancelar' : 'Cancel'],
+                              ['Ctrl+←/→', isEs ? 'Navegar diffs' : 'Navigate diffs'],
+                              ['Ctrl+S', isEs ? 'Sync scroll' : 'Sync scroll'],
+                              ['Ctrl+F', isEs ? 'Buscar' : 'Search'],
+                            ].map(([k, d]) => (
+                              <div key={k} className="flex items-center justify-between gap-2">
+                                <kbd className="bg-zinc-800 border border-white/10 px-1.5 py-0.5 rounded text-white font-bold text-[9px]">
+                                  {k}
+                                </kbd>
+                                <span className="text-zinc-400">{d}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Myers Diff Engine</span>
+                  <span className="text-white font-bold">
+                    {totalPages1} vs {totalPages2} {isEs ? 'págs.' : 'pgs'}
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* BARRA DE PROGRESO DE COMPARACIÓN */}
             {isComparing && (
-              <div className="mb-6 p-4 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex flex-col gap-3 font-mono">
+              <div className="p-4 rounded-2xl bg-zinc-900/90 border border-zinc-800 flex flex-col gap-3 font-mono">
                 <div className="flex items-center justify-between text-xs text-white">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-white animate-pulse" />
@@ -2454,7 +2697,7 @@ export default function PdfComparator() {
                   <button
                     type="button"
                     onClick={cancel}
-                    className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-bold py-1.5 px-4 rounded-full text-xs transition flex items-center gap-1.5"
+                    className="bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 font-bold py-1.5 px-4 rounded-full text-xs transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                     <span>{isEs ? 'Cancelar' : 'Cancel'}</span>
@@ -2463,101 +2706,24 @@ export default function PdfComparator() {
               </div>
             )}
 
-            {/* BOTONES DE ACCIÓN PRINCIPALES Y DESCARGA */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-zinc-800">
-              <div className="flex items-center gap-3 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={executeCompare}
-                  disabled={!fileA || !fileB || isRendering || isComparing}
-                  className="w-full sm:w-auto bg-white text-black hover:bg-zinc-200 font-bold py-3.5 px-8 rounded-full text-sm transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-lg disabled:opacity-40"
-                >
-                  <GitCompare className="w-4 h-4" />
-                  <span>
-                    {compareResult
-                      ? isEs
-                        ? 'Re-analizar Documentos'
-                        : 'Re-analyze Documents'
-                      : isEs
-                        ? 'Comparar Documentos (A vs B)'
-                        : 'Compare Documents (A vs B)'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={resetAll}
-                  className="px-4 py-3 bg-zinc-900 border border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white rounded-full text-xs font-mono transition cursor-pointer flex items-center gap-1.5"
-                  title={isEs ? 'Reiniciar' : 'Reset'}
-                >
-                  <X className="w-4 h-4" />
-                  <span>{isEs ? 'Reiniciar' : 'Reset'}</span>
-                </button>
-              </div>
-
-              {compareResult && (
-                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={downloadTxtReport}
-                    className="flex-1 sm:flex-initial bg-zinc-900 hover:bg-zinc-800 border border-white/10 hover:border-white/30 text-zinc-200 hover:text-white font-bold text-xs py-3 px-4 rounded-full flex items-center justify-center gap-1.5 transition font-mono"
-                    title={isEs ? 'Exportar auditoría en texto plano' : 'Export TXT audit'}
-                  >
-                    <FileDown className="w-3.5 h-3.5" />
-                    <span>TXT</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={downloadJsonReport}
-                    className="flex-1 sm:flex-initial bg-zinc-900 hover:bg-zinc-800 border border-white/10 hover:border-white/30 text-zinc-200 hover:text-white font-bold text-xs py-3 px-4 rounded-full flex items-center justify-center gap-1.5 transition font-mono"
-                    title={isEs ? 'Exportar datos JSON estructurados' : 'Export JSON report'}
-                  >
-                    <FileCode className="w-3.5 h-3.5" />
-                    <span>JSON</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={downloadPdfReport}
-                    disabled={isGeneratingPdfReport}
-                    className="w-full sm:w-auto bg-white hover:bg-zinc-100 text-black font-extrabold text-xs py-3 px-6 rounded-full flex items-center justify-center gap-2 transition shadow-xl disabled:opacity-50 font-mono cursor-pointer"
-                  >
-                    {isGeneratingPdfReport ? (
-                      <>
-                        <span className="w-3.5 h-3.5 rounded-full border-2 border-black border-t-transparent animate-spin" />
-                        <span>{isEs ? 'Generando PDF...' : 'Generating PDF...'}</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileDown className="w-4 h-4 text-black" />
-                        <span>
-                          {isEs
-                            ? 'Descargar Reporte PDF Ejecutivo'
-                            : 'Download Executive PDF Report'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-
-                  {completedResult && (
-                    <button
-                      type="button"
-                      onClick={() => setShowSuccessView(true)}
-                      className="bg-zinc-900 hover:bg-zinc-800 border border-[#E8DFCF]/30 hover:border-[#FAF6EE]/60 text-[#FAF6EE] font-bold text-xs py-3 px-4 rounded-full flex items-center justify-center gap-1.5 transition font-mono cursor-pointer shadow-md"
-                      title={
-                        isEs
-                          ? 'Ver certificado forense de auditoría'
-                          : 'View forensic audit certificate'
-                      }
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5 text-[#FAF6EE]" />
-                      <span>{isEs ? 'Ver Certificado' : 'View Certificate'}</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+            {/* BOTÓN PRINCIPAL ANCHO COMPLETO */}
+            <button
+              type="button"
+              onClick={executeCompare}
+              disabled={!fileA || !fileB || isRendering || isComparing}
+              className="w-full bg-white text-black hover:bg-zinc-200 font-bold py-4 px-6 rounded-xl text-base transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-xl disabled:opacity-40"
+            >
+              <GitCompare className="w-5 h-5" />
+              <span>
+                {compareResult
+                  ? isEs
+                    ? 'Re-analizar Documentos (A vs B)'
+                    : 'Re-analyze Documents (A vs B)'
+                  : isEs
+                    ? 'Comparar Documentos (A vs B)'
+                    : 'Compare Documents (A vs B)'}
+              </span>
+            </button>
           </div>
         </div>
       )}

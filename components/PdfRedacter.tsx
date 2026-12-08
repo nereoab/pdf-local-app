@@ -15,7 +15,6 @@ import {
   AlertTriangle,
   SlidersHorizontal,
   ChevronDown,
-  Database,
   Zap,
   Trash2,
   Plus,
@@ -31,6 +30,7 @@ import { useFileStore } from '../store/useFileStore';
 import { useUIStore } from '../store/useUIStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import FoliarSuccessView from './FoliarSuccessView';
+import OptimizarFileGrid from './OptimizarFileGrid';
 import { type AuditEntry } from '../lib/sensitive-patterns-registry';
 import {
   calculateSHA256,
@@ -149,26 +149,12 @@ export default function PdfRedacter() {
   const { globalFile, setGlobalFile } = useFileStore();
   const setHeaderHidden = useUIStore((s) => s.setHeaderHidden);
 
-  // Sistema de 3 slots independientes
-  const [slots, setSlots] = useState<SlotItem[]>(() => [
-    { id: 1, file: globalFile || null },
-    { id: 2, file: null },
-    { id: 3, file: null },
-  ]);
+  // Documento único activo (Censurar opera sobre 1 documento a la vez)
+  const [slots, setSlots] = useState<SlotItem[]>(() => [{ id: 1, file: globalFile || null }]);
   const [activeSlotIndex, setActiveSlotIndex] = useState<number>(0);
   const [zoomModalImage, setZoomModalImage] = useState<string | null>(null);
 
-  const slot1InputRef = useRef<HTMLInputElement>(null);
-  const slot2InputRef = useRef<HTMLInputElement>(null);
-  const slot3InputRef = useRef<HTMLInputElement>(null);
-
-  const getSlotInputRef = (idx: number) => {
-    if (idx === 0) return slot1InputRef;
-    if (idx === 1) return slot2InputRef;
-    return slot3InputRef;
-  };
-
-  const activeSlot = slots[activeSlotIndex];
+  const activeSlot = slots[0];
   const activeFile = activeSlot?.file || null;
   const [file, setFile] = useState<File | null>(globalFile);
   const [totalPages, setTotalPages] = useState<number>(1);
@@ -682,41 +668,19 @@ export default function PdfRedacter() {
     });
   }, [activeSlotIndex, activeFile, setGlobalFile]);
 
-  const loadSingleFileIntoSlot = (slotIdx: number, newFile: File) => {
-    setSlots((prev) => {
-      const next = [...prev];
-      next[slotIdx] = { ...next[slotIdx], file: newFile };
-      return next;
-    });
-    setActiveSlotIndex(slotIdx);
+  const loadSingleFileIntoSlot = (_slotIdx: number, newFile: File) => {
+    setSlots([{ id: 1, file: newFile }]);
+    setActiveSlotIndex(0);
     setDownloadUrl(null);
     setCompletedResult(null);
-    toast.success(isEs ? `PDF cargado en Caja ${slotIdx + 1}` : `PDF loaded in Box ${slotIdx + 1}`);
+    toast.success(isEs ? 'PDF cargado correctamente' : 'PDF loaded successfully');
   };
 
-  const handleSlotFileChange = (slotIdx: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (f && f.type === 'application/pdf') {
-      loadSingleFileIntoSlot(slotIdx, f);
-    }
-    e.target.value = '';
-  };
-
-  const handleRemoveSlot = (slotIdx: number, e: React.MouseEvent) => {
+  const handleRemoveSlot = (_slotIdx: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    setSlots((prev) => {
-      const next = [...prev];
-      next[slotIdx] = { ...next[slotIdx], file: null };
-      return next;
-    });
-    if (activeSlotIndex === slotIdx) {
-      const remainingIdx = [0, 1, 2].find((i) => i !== slotIdx && slots[i]?.file !== null);
-      if (remainingIdx !== undefined) {
-        setActiveSlotIndex(remainingIdx);
-      } else {
-        resetRedacter();
-      }
-    }
+    setSlots([{ id: 1, file: null }]);
+    setActiveSlotIndex(0);
+    resetRedacter();
   };
 
   const resetRedacter = () => {
@@ -1746,160 +1710,186 @@ export default function PdfRedacter() {
           />
         </div>
       ) : (
-        /* ÁREA DE TRABAJO VERTICAL: SECCIÓN 1 (VISOR Y SLOTS) + SECCIÓN 2 (PANEL DE CONTROL CORPORATIVO) */
+        /* ÁREA DE TRABAJO MODELO ORGANIZAR (1 DOCUMENTO A LA VEZ): SECCIÓN 001 + SECCIÓN 002 */
         <div className="flex flex-col gap-6 mb-6 font-sans">
-          {/* SECCIÓN 1: VISOR INTERACTIVO Y CAJAS DE ARCHIVOS */}
-          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
-
-            {/* Cabecera Sección 1 */}
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block mb-0.5">
-                  001 / VISOR INTERACTIVO Y DOCUMENTOS
-                </span>
-                <h2 className="text-lg font-bold text-white tracking-tight font-sans uppercase">
-                  {isEs ? 'PANEL DE VISTA PREVIA' : 'PREVIEW PANEL'}
-                </h2>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="bg-zinc-900 border border-zinc-700 text-white text-[11px] font-bold px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm font-mono">
-                  <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                  <span>
-                    {isEs
-                      ? `Cajas Activas (${slots.filter((s) => s.file !== null).length}/3)`
-                      : `Active Slots (${slots.filter((s) => s.file !== null).length}/3)`}
-                  </span>
-                </span>
-              </div>
-            </div>
-
-            {/* Grid 2 Columnas Sección 1: Visor (50%) + 3 Cajas de Archivos (50%) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* LADO IZQUIERDO: VISOR INTERACTIVO CON LIENZO DE CENSURA (6/12) */}
-              <div className="lg:col-span-6 flex flex-col justify-between bg-[#0c0c0f] border border-zinc-800/80 rounded-2xl p-4 min-h-[440px]">
-                {/* Header Visor con controles de Dibujo / Borrado / Replicar / Undo / Redo */}
-                <div className="flex flex-wrap items-center justify-between pb-3 border-b border-zinc-800/80 font-mono text-xs text-zinc-400 gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTool('draw')}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border transition-all cursor-pointer text-[10px] ${
-                        activeTool === 'draw'
-                          ? 'bg-white text-black border-white font-bold shadow-sm'
-                          : 'bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      <Square className="w-3 h-3" />
-                      <span>{isEs ? 'Dibujar' : 'Draw'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTool('erase')}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-xl border transition-all cursor-pointer text-[10px] ${
-                        activeTool === 'erase'
-                          ? 'bg-zinc-800 text-white border-zinc-500 font-bold shadow-sm'
-                          : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      <Eraser className="w-3 h-3" />
-                      <span>{isEs ? 'Borrar' : 'Erase'}</span>
-                    </button>
-                    <span className="text-zinc-600 mx-0.5">|</span>
-                    <button
-                      type="button"
-                      onClick={replicateLastBoxAcrossAllPages}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 text-[10px] font-mono cursor-pointer transition shadow-sm"
-                      title={
-                        isEs
-                          ? 'Replicar el último parche en todas las páginas del PDF'
-                          : 'Replicate last box across all pages'
-                      }
-                    >
-                      <Layers className="w-3 h-3 text-emerald-400" />
-                      <span className="hidden sm:inline">
-                        {isEs ? 'Replicar en Todas' : 'Replicate All'}
-                      </span>
-                    </button>
-                    <span className="text-zinc-600 mx-0.5">|</span>
-                    <button
-                      type="button"
-                      onClick={handleUndo}
-                      disabled={undoStack.length === 0}
-                      className="p-1 rounded-lg bg-zinc-800/60 hover:bg-zinc-700 border border-zinc-700 text-zinc-400 disabled:opacity-30 cursor-pointer"
-                      title={isEs ? 'Deshacer (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
-                    >
-                      <ArrowLeft className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRedo}
-                      disabled={redoStack.length === 0}
-                      className="p-1 rounded-lg bg-zinc-800/60 hover:bg-zinc-700 border border-zinc-700 text-zinc-400 disabled:opacity-30 cursor-pointer"
-                      title={isEs ? 'Rehacer (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
-                    >
-                      <ArrowLeft className="w-3 h-3 rotate-180" />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] bg-zinc-800 text-white px-2 py-0.5 rounded border border-zinc-700">
-                      {isEs
-                        ? `Pág ${activePage} de ${totalPages}`
-                        : `Page ${activePage} of ${totalPages}`}
-                    </span>
-                    {pageDataUrls[activePage] && (
-                      <button
-                        type="button"
-                        onClick={() => setZoomModalImage(pageDataUrls[activePage])}
-                        className="p-1 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded border border-zinc-700 cursor-pointer"
-                        title={isEs ? 'Ver página completa' : 'Full page view'}
-                      >
-                        <Maximize2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
+          {/* SECCIÓN 001: DOCUMENTO ACTIVO + LIENZO INTERACTIVO DE CENSURA ANCHO COMPLETO */}
+          <OptimizarFileGrid
+            slots={slots.map((s) => ({ id: String(s.id), file: s.file }))}
+            activeSlotIndex={0}
+            singleDocumentMode
+            onReplaceFile={() => fileInputRef.current?.click()}
+            onSelectSlot={() => setActiveSlotIndex(0)}
+            onRemoveSlot={handleRemoveSlot}
+            onAddMoreClick={() => fileInputRef.current?.click()}
+            onDropFiles={(droppedFiles) => {
+              const pdf = droppedFiles.find(
+                (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
+              );
+              if (pdf) loadSingleFileIntoSlot(0, pdf);
+            }}
+            onClearAll={() => {
+              setSlots([{ id: 1, file: null }]);
+              setActiveSlotIndex(0);
+              resetRedacter();
+            }}
+            onInspectSlot={() => {
+              if (pageDataUrls[activePage]) setZoomModalImage(pageDataUrls[activePage]);
+            }}
+            sectionLabel={isEs ? '001 / ARCHIVO A CENSURAR' : '001 / FILE TO REDACT'}
+            tipText={
+              isEs
+                ? 'Trabaja sobre 1 documento a la vez: dibuja rectángulos de censura sobre la página o usa la auditoría forense inferior'
+                : 'Works on 1 document at a time: draw redaction boxes over the page or run automated forensic scanning below'
+            }
+            isEs={isEs}
+            securityBadgeText={isEs ? 'Sanitización TrueRedact™ Local' : 'TrueRedact™ Local'}
+            renderCardBadge={() => (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200">
+                {redactions.length} {isEs ? 'parches' : 'boxes'}
+              </span>
+            )}
+          >
+            {/* LIENZO INTERACTIVO A ANCHO COMPLETO DENTRO DE 001 */}
+            <div className="flex flex-col justify-between bg-[#0c0c0f] border border-zinc-800/80 rounded-2xl p-4">
+              {/* Header Toolbar de Dibujo / Borrado / Replicar / Undo / Redo */}
+              <div className="flex flex-wrap items-center justify-between pb-3 border-b border-zinc-800/80 font-mono text-xs text-zinc-400 gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTool('draw')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer text-[11px] ${
+                      activeTool === 'draw'
+                        ? 'bg-white text-black border-white font-bold shadow-sm'
+                        : 'bg-zinc-800 border-zinc-700 text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    <span>{isEs ? 'Dibujar Parche' : 'Draw Box'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTool('erase')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer text-[11px] ${
+                      activeTool === 'erase'
+                        ? 'bg-zinc-800 text-white border-zinc-500 font-bold shadow-sm'
+                        : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white'
+                    }`}
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                    <span>{isEs ? 'Borrar Parche' : 'Erase Box'}</span>
+                  </button>
+                  <span className="text-zinc-700 mx-1">|</span>
+                  <button
+                    type="button"
+                    onClick={replicateLastBoxAcrossAllPages}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 text-[11px] cursor-pointer transition shadow-sm"
+                    title={
+                      isEs
+                        ? 'Replicar el último parche en todas las páginas del PDF'
+                        : 'Replicate last box across all pages'
+                    }
+                  >
+                    <Layers className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>{isEs ? 'Replicar en Todas' : 'Replicate All'}</span>
+                  </button>
+                  <span className="text-zinc-700 mx-1">|</span>
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    disabled={undoStack.length === 0}
+                    className="p-1.5 rounded-lg bg-zinc-800/60 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                    title={isEs ? 'Deshacer (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRedo}
+                    disabled={redoStack.length === 0}
+                    className="p-1.5 rounded-lg bg-zinc-800/60 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 disabled:opacity-30 cursor-pointer"
+                    title={isEs ? 'Rehacer (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
+                  </button>
                 </div>
 
-                {/* Lienzo Central de la Página Activa */}
-                <div
-                  ref={scrollContainerRef}
-                  className={`flex-1 min-h-[260px] max-h-[360px] bg-[#121215] relative overflow-y-auto p-2 rounded-xl my-3 flex items-center justify-center border border-zinc-800/80 ${
-                    activeTool === 'draw'
-                      ? 'cursor-crosshair'
-                      : activeTool === 'erase'
-                        ? 'cursor-pointer'
-                        : 'cursor-default'
-                  }`}
-                >
-                  {isProcessing && Object.keys(pageDataUrls).length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 text-zinc-500 font-mono text-xs">
-                      <Loader2 className="w-6 h-6 animate-spin text-white" />
-                      <span>{progressMsg || (isEs ? 'Renderizando...' : 'Rendering...')}</span>
-                    </div>
-                  ) : pageDataUrls[activePage] ? (
-                    (() => {
-                      const pageNum = activePage;
-                      const manualBoxes = redactions.filter((r) => r.page === pageNum);
-                      const liveAutoBoxes = autoRedactions.filter((r) => r.page === pageNum);
-                      return (
-                        <div
-                          id={`page-card-${pageNum}`}
-                          onMouseDown={(e) => handleMouseDown(pageNum, e)}
-                          onMouseMove={(e) => handleMouseMove(pageNum, e)}
-                          onMouseUp={(e) => handleMouseUp(pageNum, e)}
-                          className="relative max-h-full max-w-full flex items-center justify-center select-none"
-                        >
-                          <div className="relative inline-block" data-img-wrapper>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={pageDataUrls[pageNum]}
-                              alt={`Página ${pageNum}`}
-                              className="max-h-[330px] w-auto rounded border border-zinc-700 shadow-xl bg-white block object-contain pointer-events-none"
-                            />
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] bg-zinc-900 text-emerald-300 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-bold">
+                    {redactions.length} {isEs ? 'parches activos' : 'active patches'}
+                  </span>
+                  <span className="text-[11px] bg-zinc-800 text-white px-2.5 py-1 rounded-lg border border-zinc-700">
+                    {isEs
+                      ? `Pág ${activePage} de ${totalPages}`
+                      : `Page ${activePage} of ${totalPages}`}
+                  </span>
+                  {pageDataUrls[activePage] && (
+                    <button
+                      type="button"
+                      onClick={() => setZoomModalImage(pageDataUrls[activePage])}
+                      className="p-1.5 hover:bg-zinc-800 text-zinc-300 hover:text-white rounded-lg border border-zinc-700 cursor-pointer"
+                      title={isEs ? 'Ver página completa' : 'Full page view'}
+                    >
+                      <Maximize2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
 
-                            {/* Cajas de auto-censura encontradas */}
-                            {liveAutoBoxes.map((box) => (
+              {/* Lienzo Central de la Página Activa */}
+              <div
+                ref={scrollContainerRef}
+                className={`flex-1 min-h-[340px] max-h-[520px] bg-[#121215] relative overflow-y-auto p-3 rounded-xl my-3 flex items-center justify-center border border-zinc-800/80 ${
+                  activeTool === 'draw'
+                    ? 'cursor-crosshair'
+                    : activeTool === 'erase'
+                      ? 'cursor-pointer'
+                      : 'cursor-default'
+                }`}
+              >
+                {isProcessing && Object.keys(pageDataUrls).length === 0 ? (
+                  <div className="flex flex-col items-center gap-2 text-zinc-500 font-mono text-xs">
+                    <Loader2 className="w-6 h-6 animate-spin text-white" />
+                    <span>{progressMsg || (isEs ? 'Renderizando...' : 'Rendering...')}</span>
+                  </div>
+                ) : pageDataUrls[activePage] ? (
+                  (() => {
+                    const pageNum = activePage;
+                    const manualBoxes = redactions.filter((r) => r.page === pageNum);
+                    const liveAutoBoxes = autoRedactions.filter((r) => r.page === pageNum);
+                    return (
+                      <div
+                        id={`page-card-${pageNum}`}
+                        onMouseDown={(e) => handleMouseDown(pageNum, e)}
+                        onMouseMove={(e) => handleMouseMove(pageNum, e)}
+                        onMouseUp={(e) => handleMouseUp(pageNum, e)}
+                        className="relative max-h-full max-w-full flex items-center justify-center select-none"
+                      >
+                        <div className="relative inline-block" data-img-wrapper>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={pageDataUrls[pageNum]}
+                            alt={`Página ${pageNum}`}
+                            className="max-h-[440px] w-auto rounded border border-zinc-700 shadow-xl bg-white block object-contain pointer-events-none"
+                          />
+
+                          {/* Cajas de auto-censura encontradas */}
+                          {liveAutoBoxes.map((box) => (
+                            <div
+                              key={box.id}
+                              style={{
+                                left: `${box.xPercent}%`,
+                                top: `${box.yPercent}%`,
+                                width: `${box.widthPercent}%`,
+                                height: `${box.heightPercent}%`,
+                              }}
+                              className="absolute bg-indigo-600/80 border border-indigo-300 rounded-xs shadow-md z-20 pointer-events-none animate-pulse"
+                            />
+                          ))}
+
+                          {/* Cajas de censura manual */}
+                          {manualBoxes.map((box) => {
+                            const isWhiteBox = box.boxColor === 'white';
+                            return (
                               <div
                                 key={box.id}
                                 style={{
@@ -1907,298 +1897,180 @@ export default function PdfRedacter() {
                                   top: `${box.yPercent}%`,
                                   width: `${box.widthPercent}%`,
                                   height: `${box.heightPercent}%`,
+                                  backgroundColor:
+                                    box.boxColor === 'dark'
+                                      ? '#18181b'
+                                      : box.boxColor === 'white'
+                                        ? '#ffffff'
+                                        : box.boxColor === 'gray'
+                                          ? '#4b5563'
+                                          : '#000000',
                                 }}
-                                className="absolute bg-indigo-600/80 border border-indigo-300 rounded-xs shadow-md z-20 pointer-events-none animate-pulse"
-                              />
-                            ))}
-
-                            {/* Cajas de censura manual */}
-                            {manualBoxes.map((box) => {
-                              const isWhiteBox = box.boxColor === 'white';
-                              return (
-                                <div
-                                  key={box.id}
-                                  style={{
-                                    left: `${box.xPercent}%`,
-                                    top: `${box.yPercent}%`,
-                                    width: `${box.widthPercent}%`,
-                                    height: `${box.heightPercent}%`,
-                                    backgroundColor:
-                                      box.boxColor === 'dark'
-                                        ? '#18181b'
-                                        : box.boxColor === 'white'
-                                          ? '#ffffff'
-                                          : box.boxColor === 'gray'
-                                            ? '#4b5563'
-                                            : '#000000',
-                                  }}
-                                  onClick={(e) => {
-                                    if (activeTool === 'erase') {
-                                      e.stopPropagation();
-                                      removeRedaction(box.id);
-                                    }
-                                  }}
-                                  className={`absolute border border-white/40 rounded-xs shadow-lg flex items-center justify-center px-0.5 text-white z-30 group overflow-hidden ${
-                                    activeTool === 'erase'
-                                      ? 'cursor-pointer ring-2 ring-red-500/80'
-                                      : 'cursor-default'
-                                  }`}
-                                >
-                                  {box.overlayText && (
-                                    <span
-                                      className={`text-[8px] font-bold font-mono truncate select-none ${
-                                        isWhiteBox ? 'text-black' : 'text-white'
-                                      }`}
-                                    >
-                                      {box.overlayText}
-                                    </span>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      removeRedaction(box.id);
-                                    }}
-                                    className="absolute right-0.5 top-0.5 text-red-400 hover:text-white p-0.5 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer bg-black/60 rounded"
+                                onClick={(e) => {
+                                  if (activeTool === 'erase') {
+                                    e.stopPropagation();
+                                    removeRedaction(box.id);
+                                  }
+                                }}
+                                className={`absolute border border-white/40 rounded-xs shadow-lg flex items-center justify-center px-0.5 text-white z-30 group overflow-hidden ${
+                                  activeTool === 'erase'
+                                    ? 'cursor-pointer ring-2 ring-red-500/80'
+                                    : 'cursor-default'
+                                }`}
+                              >
+                                {box.overlayText && (
+                                  <span
+                                    className={`text-[8px] font-bold font-mono truncate select-none ${
+                                      isWhiteBox ? 'text-black' : 'text-white'
+                                    }`}
                                   >
-                                    <X className="w-2.5 h-2.5" />
-                                  </button>
-                                </div>
-                              );
-                            })}
-
-                            {/* Vista previa de dibujo */}
-                            {drawPreview && drawPreview.page === pageNum && (
-                              <div
-                                style={{
-                                  left: `${drawPreview.xPercent}%`,
-                                  top: `${drawPreview.yPercent}%`,
-                                  width: `${drawPreview.widthPercent}%`,
-                                  height: `${drawPreview.heightPercent}%`,
-                                }}
-                                className="absolute bg-black/50 border-2 border-dashed border-white rounded-xs z-40 pointer-events-none"
-                              />
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()
-                  ) : (
-                    <div className="flex flex-col items-center justify-center gap-2 text-zinc-500 font-mono text-xs text-center p-4">
-                      <FileText className="w-8 h-8 text-zinc-600" />
-                      <span>{isEs ? 'Sin página disponible' : 'No page available'}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Footer del Visor: Paginación y Miniaturas */}
-                <div className="space-y-2 pt-2 border-t border-zinc-800/80 font-mono">
-                  <div className="flex items-center justify-between text-xs text-zinc-400">
-                    <button
-                      type="button"
-                      onClick={() => setActivePage((p) => Math.max(1, p - 1))}
-                      disabled={activePage <= 1}
-                      className="px-2 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
-                    >
-                      ◀ {isEs ? 'Anterior' : 'Previous'}
-                    </button>
-                    <span className="text-[11px] font-bold text-white">
-                      {activePage} / {totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setActivePage((p) => Math.min(totalPages, p + 1))}
-                      disabled={activePage >= totalPages}
-                      className="px-2 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
-                    >
-                      {isEs ? 'Siguiente' : 'Next'} ▶
-                    </button>
-                  </div>
-
-                  {/* Fila compacta de miniaturas */}
-                  {totalPages > 1 && (
-                    <div className="flex gap-2 overflow-x-auto py-1 custom-scrollbar">
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
-                        <div
-                          key={pNum}
-                          onClick={() => setActivePage(pNum)}
-                          className={`flex-shrink-0 w-12 h-16 rounded border overflow-hidden cursor-pointer transition-all ${
-                            activePage === pNum
-                              ? 'border-white ring-2 ring-white/40 scale-105'
-                              : 'border-zinc-800 opacity-60 hover:opacity-100'
-                          }`}
-                        >
-                          {pageDataUrls[pNum] ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
-                              src={pageDataUrls[pNum]}
-                              alt={`Página ${pNum}`}
-                              className="w-full h-full object-cover bg-white"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-[9px] bg-zinc-900 text-zinc-500 font-mono">
-                              {pNum}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* LADO DERECHO: 3 CAJAS INDEPENDIENTES (AISLAMIENTO ESTRICTO) (6/12) */}
-              <div className="lg:col-span-6 flex flex-col justify-between gap-3 h-full">
-                {slots.map((slot, sIdx) => {
-                  const isLoaded = slot.file !== null;
-                  const isActive = isLoaded && sIdx === activeSlotIndex;
-
-                  return (
-                    <div
-                      key={slot.id}
-                      onClick={() => {
-                        if (isLoaded) {
-                          setActiveSlotIndex(sIdx);
-                        } else {
-                          getSlotInputRef(sIdx).current?.click();
-                        }
-                      }}
-                      className={`flex-1 rounded-2xl border-2 transition-all p-3.5 flex items-center justify-between cursor-pointer min-h-[95px] relative group shadow-sm ${
-                        isActive
-                          ? 'bg-zinc-800/80 border-white shadow-white/10'
-                          : isLoaded
-                            ? 'bg-[#121217] border-zinc-700/80 hover:border-zinc-500'
-                            : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-zinc-600 hover:bg-[#121218]'
-                      }`}
-                    >
-                      <input
-                        ref={getSlotInputRef(sIdx)}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        className="hidden"
-                        onChange={(e) => handleSlotFileChange(sIdx, e)}
-                      />
-
-                      {isLoaded ? (
-                        <div className="flex items-center justify-between w-full gap-3 font-mono">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`p-2.5 rounded-xl border flex-shrink-0 ${
-                                isActive
-                                  ? 'bg-white/20 border-white text-white'
-                                  : 'bg-zinc-800 border-zinc-700 text-zinc-300'
-                              }`}
-                            >
-                              <FileText className="w-5 h-5 text-white" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-zinc-500 uppercase">
-                                  {isEs ? `Caja ${sIdx + 1}` : `Box ${sIdx + 1}`}
-                                </span>
-                                {isActive && (
-                                  <span className="text-[9px] px-1.5 py-0.2 bg-white/20 text-white rounded border border-white/40 font-bold">
-                                    {isEs ? 'Visualizando' : 'Viewing'}
+                                    {box.overlayText}
                                   </span>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    removeRedaction(box.id);
+                                  }}
+                                  className="absolute right-0.5 top-0.5 text-red-400 hover:text-white p-0.5 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer bg-black/60 rounded"
+                                >
+                                  <X className="w-2.5 h-2.5" />
+                                </button>
                               </div>
-                              <p className="text-xs font-bold text-white truncate max-w-[180px] sm:max-w-[220px] font-sans">
-                                {slot.file!.name}
-                              </p>
-                              <span className="text-[10px] text-zinc-400">
-                                {formatFileSize(slot.file!.size)}
-                              </span>
-                            </div>
-                          </div>
+                            );
+                          })}
 
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => handleRemoveSlot(sIdx, e)}
-                              className="p-1.5 hover:bg-red-500/20 text-zinc-500 hover:text-red-400 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-red-500/30"
-                              title={isEs ? 'Eliminar de esta caja' : 'Remove from this box'}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          {/* Vista previa de dibujo */}
+                          {drawPreview && drawPreview.page === pageNum && (
+                            <div
+                              style={{
+                                left: `${drawPreview.xPercent}%`,
+                                top: `${drawPreview.yPercent}%`,
+                                width: `${drawPreview.widthPercent}%`,
+                                height: `${drawPreview.heightPercent}%`,
+                              }}
+                              className="absolute bg-black/50 border-2 border-dashed border-white rounded-xs z-40 pointer-events-none"
+                            />
+                          )}
                         </div>
-                      ) : (
-                        <div className="flex items-center justify-between w-full font-mono">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 group-hover:text-zinc-300 group-hover:border-zinc-700 transition-colors">
-                              <Plus className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-zinc-400 group-hover:text-zinc-200 transition-colors font-sans">
-                                {isEs ? `+ Cargar PDF ${sIdx + 1}` : `+ Upload PDF ${sIdx + 1}`}
-                              </p>
-                              <span className="text-[10px] text-zinc-600 group-hover:text-zinc-500">
-                                .pdf
-                              </span>
-                            </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-2 text-zinc-500 font-mono text-xs text-center p-4">
+                    <FileText className="w-8 h-8 text-zinc-600" />
+                    <span>{isEs ? 'Sin página disponible' : 'No page available'}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer del Visor: Paginación y Miniaturas */}
+              <div className="space-y-2 pt-2 border-t border-zinc-800/80 font-mono">
+                <div className="flex items-center justify-between text-xs text-zinc-400">
+                  <button
+                    type="button"
+                    onClick={() => setActivePage((p) => Math.max(1, p - 1))}
+                    disabled={activePage <= 1}
+                    className="px-2.5 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
+                  >
+                    ◀ {isEs ? 'Anterior' : 'Previous'}
+                  </button>
+                  <span className="text-[11px] font-bold text-white">
+                    {activePage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActivePage((p) => Math.min(totalPages, p + 1))}
+                    disabled={activePage >= totalPages}
+                    className="px-2.5 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
+                  >
+                    {isEs ? 'Siguiente' : 'Next'} ▶
+                  </button>
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="flex gap-2 overflow-x-auto py-1 custom-scrollbar">
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map((pNum) => (
+                      <div
+                        key={pNum}
+                        onClick={() => setActivePage(pNum)}
+                        className={`flex-shrink-0 w-12 h-16 rounded border overflow-hidden cursor-pointer transition-all ${
+                          activePage === pNum
+                            ? 'border-white ring-2 ring-white/40 scale-105'
+                            : 'border-zinc-800 opacity-60 hover:opacity-100'
+                        }`}
+                      >
+                        {pageDataUrls[pNum] ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={pageDataUrls[pNum]}
+                            alt={`Página ${pNum}`}
+                            className="w-full h-full object-cover bg-white"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[9px] bg-zinc-900 text-zinc-500 font-mono">
+                            {pNum}
                           </div>
-                          <span className="text-[10px] font-bold text-zinc-600 bg-zinc-900/60 px-2 py-1 rounded border border-zinc-800/80">
-                            {isEs ? 'Disponible' : 'Available'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+          </OptimizarFileGrid>
 
-          {/* SECCIÓN 2: PANEL DE CONTROL CORPORATIVO TRUEREDACT™ */}
+          {/* SECCIÓN 002: CONFIGURACIÓN DE CENSURA Y AUDITORÍA FORENSE (MODELO 3 COLUMNAS UNIR PDF) */}
           <div
             ref={controlPanelRef}
-            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5 relative overflow-hidden font-sans"
+            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-6 relative overflow-hidden font-sans"
           >
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-            {/* CABECERA PANEL */}
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800 font-sans">
+            {/* Cabecera Sección 002 */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
               <div>
                 <span className="text-[10px] text-zinc-400 font-mono tracking-wider uppercase font-semibold block mb-1">
-                  002 / CONFIGURACIÓN DE CENSURA Y AUDITORÍA FORENSE
+                  {isEs ? '002 / CONFIGURACIÓN DE CENSURA' : '002 / REDACTION CONFIGURATION'}
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight font-sans uppercase">
-                  {isEs ? 'PANEL DE CONTROL CORPORATIVO' : 'CORPORATE CONTROL PANEL'}
+                <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2 font-sans uppercase">
+                  <EyeOff className="w-5 h-5 text-white" />
+                  <span>
+                    {isEs
+                      ? 'AUDITORÍA FORENSE Y PARÁMETROS DE PURGADO'
+                      : 'FORENSIC AUDIT AND PURGE PARAMETERS'}
+                  </span>
                 </h2>
               </div>
-              <div className="bg-zinc-900 p-2.5 rounded-xl border border-zinc-700 text-white shadow-sm flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs font-mono font-bold text-zinc-300">TrueRedact™ v4.0</span>
+              <div className="flex items-center gap-2 font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>
+                  {isEs ? 'Sanitización 100% en RAM local' : '100% Local RAM Sanitization'}
+                </span>
               </div>
             </div>
 
-            <div className="space-y-4">
-              {/* === PANEL DE AUDITORÍA FORENSE INTELIGENTE (AUTO-SCAN) === */}
-              <div className="bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 shadow-inner space-y-3">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
-                  <div className="flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-bold text-white font-mono uppercase tracking-wide">
-                      {isEs
-                        ? 'Auditoría Forense de Datos Confidenciales'
-                        : 'Confidential Data Forensic Audit'}
-                    </span>
-                    {isScanning && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono text-white bg-zinc-800 border border-zinc-700 px-2.5 py-0.5 rounded-lg shadow-sm">
-                      {sensitiveMatches.length} {isEs ? 'detectados' : 'detected'}
-                    </span>
-                  </div>
+            {/* 3 COLUMNAS DE CONFIGURACIÓN */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 font-mono">
+              {/* COLUMNA 1: AUDITORÍA FORENSE AUTOMÁTICA */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Zap className="w-3.5 h-3.5 text-emerald-400" />
+                    {isEs ? '1. AUDITORÍA FORENSE' : '1. FORENSIC AUDIT'}
+                    {isScanning && <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />}
+                  </label>
+                  <span className="text-[10px] text-white bg-zinc-800 border border-zinc-700 px-2 py-0.5 rounded-lg">
+                    {sensitiveMatches.length}
+                  </span>
                 </div>
 
-                {/* PESTAÑAS DE CATEGORÍA DE DATOS */}
-                <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                <div className="flex flex-wrap gap-1 text-[10px]">
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('all')}
-                    className={`px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
                       activeCategoryFilter === 'all'
                         ? 'bg-white text-black border-white font-bold'
                         : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
@@ -2209,68 +2081,63 @@ export default function PdfRedacter() {
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('personal_id')}
-                    className={`px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
                       activeCategoryFilter === 'personal_id'
                         ? 'bg-white text-black border-white font-bold'
                         : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
                     }`}
                   >
-                    🪪 {isEs ? 'Identidad' : 'IDs'} (
-                    {sensitiveMatches.filter((m) => m.category === 'personal_id').length})
+                    🪪 {sensitiveMatches.filter((m) => m.category === 'personal_id').length}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('financial')}
-                    className={`px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
                       activeCategoryFilter === 'financial'
                         ? 'bg-white text-black border-white font-bold'
                         : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
                     }`}
                   >
-                    💳 {isEs ? 'Financiero' : 'Financial'} (
-                    {sensitiveMatches.filter((m) => m.category === 'financial').length})
+                    💳 {sensitiveMatches.filter((m) => m.category === 'financial').length}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('contact')}
-                    className={`px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
                       activeCategoryFilter === 'contact'
                         ? 'bg-white text-black border-white font-bold'
                         : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
                     }`}
                   >
-                    📧 {isEs ? 'Contacto' : 'Contact'} (
-                    {sensitiveMatches.filter((m) => m.category === 'contact').length})
+                    📧 {sensitiveMatches.filter((m) => m.category === 'contact').length}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveCategoryFilter('confidential')}
-                    className={`px-3 py-1 rounded-lg border transition cursor-pointer ${
+                    className={`px-2 py-1 rounded-lg border transition cursor-pointer ${
                       activeCategoryFilter === 'confidential'
                         ? 'bg-white text-black border-white font-bold'
                         : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
                     }`}
                   >
-                    🔒 {isEs ? 'Confidencial' : 'Confidential'} (
-                    {sensitiveMatches.filter((m) => m.category === 'confidential').length})
+                    🔒 {sensitiveMatches.filter((m) => m.category === 'confidential').length}
                   </button>
                 </div>
 
                 {sensitiveMatches.length > 0 ? (
                   <>
-                    {/* ACCIONES DE 1-CLIC */}
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         onClick={censorAllDetected}
                         disabled={isProcessing}
-                        className="flex-1 bg-white text-black hover:bg-zinc-200 font-bold py-2.5 px-3 rounded-xl text-xs font-mono transition-all flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-40"
+                        className="flex-1 bg-white text-black hover:bg-zinc-200 font-bold py-2 px-2.5 rounded-xl text-[10px] transition-all flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <ShieldCheck className="w-3 h-3" />
                         <span>
                           {isEs
-                            ? `Censurar Todos los Detectados (${sensitiveMatches.length})`
-                            : `Redact All Detected (${sensitiveMatches.length})`}
+                            ? `Censurar Todos (${sensitiveMatches.length})`
+                            : `Redact All (${sensitiveMatches.length})`}
                         </span>
                       </button>
                       {activeCategoryFilter !== 'all' && (
@@ -2278,13 +2145,11 @@ export default function PdfRedacter() {
                           type="button"
                           onClick={censorCurrentCategory}
                           disabled={isProcessing || filteredSensitiveMatches.length === 0}
-                          className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold py-2 px-3 rounded-xl text-xs font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 border border-zinc-700"
+                          className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold py-2 px-2.5 rounded-xl text-[10px] transition-all cursor-pointer disabled:opacity-40 border border-zinc-700"
                         >
-                          <span>
-                            {isEs
-                              ? `Censurar Categoría (${filteredSensitiveMatches.length})`
-                              : `Redact Category (${filteredSensitiveMatches.length})`}
-                          </span>
+                          {isEs
+                            ? `Categoría (${filteredSensitiveMatches.length})`
+                            : `Cat. (${filteredSensitiveMatches.length})`}
                         </button>
                       )}
                       <button
@@ -2294,14 +2159,13 @@ export default function PdfRedacter() {
                           setAutoRedactions([]);
                         }}
                         disabled={isProcessing || redactions.length === 0}
-                        className="px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-red-400 rounded-xl text-xs font-mono transition-all cursor-pointer disabled:opacity-40 border border-zinc-800"
+                        className="px-2.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-red-400 rounded-xl text-[10px] cursor-pointer disabled:opacity-40 border border-zinc-800"
                       >
-                        {isEs ? 'Limpiar Parches' : 'Clear Patches'}
+                        {isEs ? 'Limpiar' : 'Clear'}
                       </button>
                     </div>
 
-                    {/* LISTA SCROLLABLE DE HALLAZGOS CON DETALLES */}
-                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
+                    <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 custom-scrollbar">
                       {filteredSensitiveMatches.slice(0, 40).map((match) => {
                         const isAlreadyRedacted = redactions.some(
                           (r) => r.id === match.redactionBox.id,
@@ -2309,41 +2173,21 @@ export default function PdfRedacter() {
                         return (
                           <div
                             key={match.id}
-                            className="flex items-center justify-between p-2 rounded-xl bg-zinc-900/80 border border-zinc-800 text-xs font-mono text-zinc-300"
+                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-zinc-900/80 border border-zinc-800 text-[10px] text-zinc-300"
                           >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase ${
-                                  match.category === 'financial'
-                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                                    : match.category === 'personal_id'
-                                      ? 'bg-red-500/20 text-red-300 border border-red-500/30'
-                                      : match.category === 'contact'
-                                        ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-                                        : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                                }`}
-                              >
-                                {match.category === 'financial'
-                                  ? 'Financiero'
-                                  : match.category === 'personal_id'
-                                    ? 'Identidad'
-                                    : match.category === 'contact'
-                                      ? 'Contacto'
-                                      : 'Confidencial'}
-                              </span>
-                              <span className="text-white font-bold truncate max-w-[200px] sm:max-w-[280px]">
+                            <div className="min-w-0 flex-1">
+                              <span className="text-white font-bold truncate block">
                                 {match.matchedText}
                               </span>
-                              <span className="text-[10px] text-zinc-500">Pág {match.page}</span>
+                              <span className="text-zinc-500">Pág {match.page}</span>
                             </div>
-
-                            <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => setActivePage(match.page)}
-                                className="text-[10px] text-zinc-400 hover:text-white px-2 py-1 bg-zinc-800 rounded border border-zinc-700 cursor-pointer"
+                                className="text-zinc-400 hover:text-white px-1.5 py-1 bg-zinc-800 rounded border border-zinc-700 cursor-pointer"
                               >
-                                {isEs ? 'Ver Pág' : 'View'}
+                                {isEs ? 'Ir' : 'Go'}
                               </button>
                               <button
                                 type="button"
@@ -2355,19 +2199,19 @@ export default function PdfRedacter() {
                                     setRedactions((prev) => [...prev, match.redactionBox]);
                                   }
                                 }}
-                                className={`text-[10px] px-2.5 py-1 rounded font-bold cursor-pointer transition ${
+                                className={`px-2 py-1 rounded font-bold cursor-pointer ${
                                   isAlreadyRedacted
-                                    ? 'bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30'
-                                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30'
+                                    ? 'bg-red-500/20 text-red-300 border border-red-500/30'
+                                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                                 }`}
                               >
                                 {isAlreadyRedacted
                                   ? isEs
                                     ? 'Quitar'
-                                    : 'Remove'
+                                    : 'Del'
                                   : isEs
                                     ? 'Censurar'
-                                    : 'Redact'}
+                                    : 'Add'}
                               </button>
                             </div>
                           </div>
@@ -2376,41 +2220,41 @@ export default function PdfRedacter() {
                     </div>
                   </>
                 ) : (
-                  <p className="text-[11px] text-zinc-500 font-mono">
+                  <p className="text-[11px] text-zinc-500 leading-relaxed">
                     {isEs
-                      ? '✓ No se detectaron patrones confidenciales automáticos evidentes. Puedes dibujar parches o usar la búsqueda de palabras clave.'
-                      : '✓ No obvious automated sensitive patterns found. You can draw boxes or search keywords.'}
+                      ? '✓ Sin patrones automáticos evidentes. Dibuja rectángulos arriba o busca términos en la columna central.'
+                      : '✓ No automated sensitive patterns found. Draw boxes above or search keywords.'}
                   </p>
                 )}
               </div>
 
-              {/* BÚSQUEDA INDIVIDUAL Y CENSURA POR LOTE DE PALABRAS */}
-              <div className="bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 shadow-inner space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] font-bold text-zinc-400 font-mono tracking-widest uppercase block">
-                    {isEs ? 'Buscar y Censurar Palabras Clave' : 'Search & Redact Keywords'}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowBatchKeywords(!showBatchKeywords)}
-                    className="text-[10px] font-mono text-zinc-300 hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                    <span>
-                      {showBatchKeywords
-                        ? isEs
-                          ? 'Modo Simple'
-                          : 'Single Mode'
-                        : isEs
-                          ? '+ Modo Lote de Palabras'
-                          : '+ Batch Words Mode'}
-                    </span>
-                  </button>
-                </div>
+              {/* COLUMNA 2: BÚSQUEDA Y LOTE DE PALABRAS CLAVE */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3 flex flex-col justify-between">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">
+                      {isEs ? '2. PALABRAS CLAVE' : '2. KEYWORDS'}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowBatchKeywords(!showBatchKeywords)}
+                      className="text-[10px] text-zinc-300 hover:text-white flex items-center gap-1 cursor-pointer bg-zinc-900 px-2 py-1 rounded-lg border border-zinc-800"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>
+                        {showBatchKeywords
+                          ? isEs
+                            ? 'Simple'
+                            : 'Single'
+                          : isEs
+                            ? 'Modo Lote'
+                            : 'Batch Mode'}
+                      </span>
+                    </button>
+                  </div>
 
-                {!showBatchKeywords ? (
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
+                  {!showBatchKeywords ? (
+                    <div className="space-y-2">
                       <input
                         id="keyword-search-input"
                         type="text"
@@ -2421,84 +2265,85 @@ export default function PdfRedacter() {
                             ? 'Escribe una palabra o frase a censurar...'
                             : 'Type word or phrase to redact...'
                         }
-                        className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors font-mono"
+                        className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors"
                       />
+                      {searchQuery.trim() && autoRedactions.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRedactions((prev) => [...prev, ...autoRedactions]);
+                            setAutoRedactions([]);
+                            setSearchQuery('');
+                            toast.success(isEs ? 'Parches fijados' : 'Patches pinned');
+                          }}
+                          className="w-full bg-white text-black font-bold px-4 py-2 rounded-xl text-xs hover:bg-zinc-200 transition-colors cursor-pointer"
+                        >
+                          {isEs
+                            ? `Fijar ${autoRedactions.length} coincidencias`
+                            : `Pin ${autoRedactions.length} matches`}
+                        </button>
+                      )}
                     </div>
-                    {searchQuery.trim() && autoRedactions.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRedactions((prev) => [...prev, ...autoRedactions]);
-                          setAutoRedactions([]);
-                          setSearchQuery('');
-                          toast.success(isEs ? 'Parches fijados' : 'Patches pinned');
-                        }}
-                        className="bg-white text-black font-bold px-4 py-2.5 rounded-xl text-xs font-mono hover:bg-zinc-200 transition-colors cursor-pointer flex-shrink-0"
-                      >
-                        {isEs
-                          ? `Fijar (${autoRedactions.length})`
-                          : `Apply (${autoRedactions.length})`}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <textarea
-                      value={batchKeywordsInput}
-                      onChange={(e) => setBatchKeywordsInput(e.target.value)}
-                      placeholder={
-                        isEs
-                          ? 'Pega varios nombres o términos separados por comas o saltos de línea (ej: Juan Pérez, 45.000€, Contrato Secreto)...'
-                          : 'Paste multiple terms separated by commas or newlines (e.g. John Doe, Confidential, $50,000)...'
-                      }
-                      rows={3}
-                      className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors font-mono resize-none"
-                    />
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setBatchKeywordsInput('')}
-                        className="px-3 py-1.5 bg-zinc-800 text-zinc-400 hover:text-white rounded-lg text-xs font-mono cursor-pointer"
-                      >
-                        {isEs ? 'Borrar' : 'Clear'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleApplyBatchKeywords}
-                        className="px-4 py-1.5 bg-white text-black font-bold rounded-lg text-xs font-mono hover:bg-zinc-200 transition cursor-pointer"
-                      >
-                        {isEs ? 'Censurar Todo el Lote' : 'Redact Batch List'}
-                      </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <textarea
+                        value={batchKeywordsInput}
+                        onChange={(e) => setBatchKeywordsInput(e.target.value)}
+                        placeholder={
+                          isEs
+                            ? 'Pega términos separados por comas o líneas (ej: Juan Pérez, Contrato Secreto)...'
+                            : 'Paste terms separated by commas or newlines...'
+                        }
+                        rows={4}
+                        className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors resize-none"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setBatchKeywordsInput('')}
+                          className="px-3 py-1.5 bg-zinc-800 text-zinc-400 hover:text-white rounded-lg text-[11px] cursor-pointer"
+                        >
+                          {isEs ? 'Borrar' : 'Clear'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleApplyBatchKeywords}
+                          className="px-3 py-1.5 bg-white text-black font-bold rounded-lg text-[11px] hover:bg-zinc-200 transition cursor-pointer"
+                        >
+                          {isEs ? 'Censurar Todo el Lote' : 'Redact Batch List'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-
-              {/* OPCIONES AVANZADAS DE SALIDA & TEXTO SUPERPUESTO */}
-              <div className="bg-zinc-950/60 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <div className="flex items-center gap-2 text-[11px] font-bold text-white font-mono tracking-wider uppercase">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>
-                      {isEs ? 'ESTILO DE PARCHE Y TEXTO SUPERPUESTO' : 'PATCH STYLE & OVERLAY TEXT'}
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-zinc-400 font-mono">
-                    {redactions.length} {isEs ? 'parches activos' : 'active patches'}
-                  </span>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {/* COLOR DE PARCHE */}
+                <div className="bg-amber-950/30 border border-amber-500/25 rounded-xl p-2.5 flex items-start gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                  <p className="text-[10px] text-amber-200 font-sans leading-snug">
+                    {isEs
+                      ? 'Destrucción irreversible de texto y metadatos XMP conforme a RGPD y NIST SP 800-88.'
+                      : 'Irreversible destruction of glyphs and XMP metadata per GDPR & NIST SP 800-88.'}
+                  </p>
+                </div>
+              </div>
+
+              {/* COLUMNA 3: ESTILO DE PARCHE, MOTOR Y SALIDA */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3 flex flex-col justify-between md:col-span-2 lg:col-span-1">
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
+                    {isEs ? '3. ESTILO Y MOTOR' : '3. STYLE & ENGINE'}
+                  </label>
+
                   <div>
-                    <label className="text-[10px] font-mono text-zinc-400 block mb-1">
+                    <span className="text-[10px] text-zinc-400 block mb-1">
                       {isEs ? 'Color de Parche:' : 'Box Color:'}
-                    </label>
+                    </span>
                     <div className="grid grid-cols-4 gap-1">
                       <button
                         type="button"
                         onClick={() => setRedactionStyle('black')}
-                        className={`py-1.5 rounded-lg text-[10px] font-bold font-mono transition cursor-pointer border ${
+                        className={`py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
                           redactionStyle === 'black'
                             ? 'border-white bg-black text-white ring-1 ring-white'
                             : 'border-white/15 bg-zinc-900 text-zinc-400'
@@ -2509,7 +2354,7 @@ export default function PdfRedacter() {
                       <button
                         type="button"
                         onClick={() => setRedactionStyle('dark')}
-                        className={`py-1.5 rounded-lg text-[10px] font-bold font-mono transition cursor-pointer border ${
+                        className={`py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
                           redactionStyle === 'dark'
                             ? 'border-white bg-[#18181b] text-white ring-1 ring-white'
                             : 'border-white/15 bg-zinc-900 text-zinc-400'
@@ -2520,7 +2365,7 @@ export default function PdfRedacter() {
                       <button
                         type="button"
                         onClick={() => setRedactionStyle('white')}
-                        className={`py-1.5 rounded-lg text-[10px] font-bold font-mono transition cursor-pointer border ${
+                        className={`py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
                           redactionStyle === 'white'
                             ? 'border-white bg-white text-black ring-1 ring-white'
                             : 'border-white/15 bg-zinc-900 text-zinc-400'
@@ -2531,7 +2376,7 @@ export default function PdfRedacter() {
                       <button
                         type="button"
                         onClick={() => setRedactionStyle('gray')}
-                        className={`py-1.5 rounded-lg text-[10px] font-bold font-mono transition cursor-pointer border ${
+                        className={`py-1.5 rounded-lg text-[10px] font-bold transition cursor-pointer border ${
                           redactionStyle === 'gray'
                             ? 'border-white bg-zinc-700 text-white ring-1 ring-white'
                             : 'border-white/15 bg-zinc-900 text-zinc-400'
@@ -2542,15 +2387,19 @@ export default function PdfRedacter() {
                     </div>
                   </div>
 
-                  {/* TEXTO SUPERPUESTO (ESTILO CORPORATIVO) */}
                   <div>
-                    <label className="text-[10px] font-mono text-zinc-400 block mb-1">
+                    <span className="text-[10px] text-zinc-400 block mb-1">
                       {isEs ? 'Texto Superpuesto:' : 'Overlay Label:'}
-                    </label>
+                    </span>
                     <select
                       value={overlayPreset}
-                      onChange={(e) => setOverlayPreset(e.target.value as any)}
-                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] font-mono rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-white/40 transition cursor-pointer"
+                      onChange={(e) =>
+                        setOverlayPreset(
+                          e.target.value as
+                            'none' | 'redacted' | 'confidential' | 'gdpr' | 'custom',
+                        )
+                      }
+                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] rounded-lg px-2.5 py-2 focus:outline-none focus:border-white/40 transition cursor-pointer"
                     >
                       <option value="none">{isEs ? 'Ninguno (Sólido)' : 'None (Solid)'}</option>
                       <option value="redacted">[CENSURADO] / [REDACTED]</option>
@@ -2560,155 +2409,120 @@ export default function PdfRedacter() {
                     </select>
                   </div>
 
-                  {/* MODO DE SANITIZACIÓN */}
-                  <div>
-                    <label className="text-[10px] font-mono text-zinc-400 block mb-1">
-                      {isEs ? 'Modo de Motor:' : 'Engine Mode:'}
-                    </label>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setRedactionMode('precision')}
-                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer border ${
-                          redactionMode === 'precision'
-                            ? 'border-white bg-zinc-800 text-white'
-                            : 'border-white/10 bg-zinc-900 text-zinc-400'
-                        }`}
-                        title={
-                          isEs
-                            ? 'Vectorial nativo con purga de glifos y árbol XMP'
-                            : 'Native vector with glyph & XMP purge'
-                        }
-                      >
-                        🎯 {isEs ? 'Vector' : 'Vector'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setRedactionMode('raster')}
-                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold font-mono transition-all cursor-pointer border ${
-                          redactionMode === 'raster'
-                            ? 'border-white bg-zinc-800 text-white'
-                            : 'border-white/10 bg-zinc-900 text-zinc-400'
-                        }`}
-                        title={
-                          isEs
-                            ? 'Aplanado plano a 300 DPI (Destrucción total anti-forense)'
-                            : '300 DPI flat raster destruction'
-                        }
-                      >
-                        📸 {isEs ? 'Raster' : 'Raster'}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* SUFIJO DE ARCHIVO */}
-                  <div>
-                    <label className="text-[10px] font-mono text-zinc-400 block mb-1">
-                      {isEs ? 'Sufijo del archivo:' : 'File suffix:'}
-                    </label>
-                    <input
-                      type="text"
-                      value={customSuffix}
-                      onChange={(e) => setCustomSuffix(e.target.value)}
-                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] font-mono placeholder-zinc-600 rounded-lg px-3 py-1.5 focus:outline-none focus:border-white/40 transition"
-                    />
-                  </div>
-                </div>
-
-                {/* TEXTO PERSONALIZADO SI SE ELIGE CUSTOM */}
-                {overlayPreset === 'custom' && (
-                  <div className="pt-2 border-t border-zinc-800/80">
-                    <label className="text-[10px] font-mono text-zinc-400 block mb-1">
-                      {isEs
-                        ? 'Escribe el texto corporativo superpuesto:'
-                        : 'Type custom overlay label:'}
-                    </label>
+                  {overlayPreset === 'custom' && (
                     <input
                       type="text"
                       value={customOverlayText}
                       onChange={(e) => setCustomOverlayText(e.target.value)}
                       placeholder="[EXPEDIENTE RESERVADO]"
-                      className="w-full bg-zinc-900 border border-zinc-700 text-white text-xs font-mono rounded-lg px-3 py-1.5 focus:outline-none focus:border-white transition"
+                      className="w-full bg-zinc-900 border border-zinc-700 text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-white transition"
+                    />
+                  )}
+
+                  <div>
+                    <span className="text-[10px] text-zinc-400 block mb-1">
+                      {isEs ? 'Modo de Motor:' : 'Engine Mode:'}
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setRedactionMode('precision')}
+                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
+                          redactionMode === 'precision'
+                            ? 'border-white bg-zinc-800 text-white'
+                            : 'border-white/10 bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        🎯 Vector
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRedactionMode('raster')}
+                        className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer border ${
+                          redactionMode === 'raster'
+                            ? 'border-white bg-zinc-800 text-white'
+                            : 'border-white/10 bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        📸 Raster
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-[10px] text-zinc-400 block mb-1">
+                      {isEs ? 'Sufijo del archivo:' : 'File suffix:'}
+                    </span>
+                    <input
+                      type="text"
+                      value={customSuffix}
+                      onChange={(e) => setCustomSuffix(e.target.value)}
+                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] placeholder-zinc-600 rounded-lg px-3 py-1.5 focus:outline-none focus:border-white/40 transition"
                     />
                   </div>
-                )}
+                </div>
+
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>TrueRedact™ v4.0</span>
+                  <span className="text-white font-bold">
+                    {redactions.length + autoRedactions.length} {isEs ? 'parches' : 'boxes'}
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* BARRA DE PROGRESO + BOTÓN DE ACCIÓN */}
-            <div>
-              <AnimatePresence>
-                {isProcessing && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="font-mono mb-3"
-                  >
-                    <div className="flex justify-between items-center text-xs text-zinc-300 mb-1.5">
-                      <span className="truncate mr-2">{progressMsg}</span>
-                      <span className="font-bold tabular-nums">{progressPercent}%</span>
-                    </div>
-                    <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden border border-white/10">
-                      <motion.div
-                        className="bg-gradient-to-r from-emerald-500 to-emerald-300 h-full rounded-full"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${progressPercent}%` }}
-                        transition={{ ease: 'easeInOut', duration: 0.3 }}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+            {/* BARRA DE PROGRESO */}
+            <AnimatePresence>
+              {isProcessing && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  className="font-mono"
+                >
+                  <div className="flex justify-between items-center text-xs text-zinc-300 mb-1.5">
+                    <span className="truncate mr-2">{progressMsg}</span>
+                    <span className="font-bold tabular-nums">{progressPercent}%</span>
+                  </div>
+                  <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden border border-white/10">
+                    <motion.div
+                      className="bg-gradient-to-r from-emerald-500 to-emerald-300 h-full rounded-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${progressPercent}%` }}
+                      transition={{ ease: 'easeInOut', duration: 0.3 }}
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-              {/* Advertencia de seguridad */}
-              <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-3 flex items-start gap-2.5 mb-3">
-                <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-                <p className="text-[10px] text-amber-200 font-sans leading-snug">
-                  {isEs
-                    ? 'True Redaction Enterprise: el contenido censurado y sus metadatos XMP se destruyen permanentemente y de manera irreversible conforme a RGPD y NIST SP 800-88.'
-                    : 'True Redaction Enterprise: redacted content and XMP metadata are permanently and irreversibly destroyed per GDPR and NIST SP 800-88.'}
-                </p>
-              </div>
-
-              <button
-                onClick={executeRedact}
-                disabled={isProcessing || redactions.length + autoRedactions.length === 0}
-                className="w-full bg-white text-black hover:bg-zinc-200 font-extrabold text-xs py-3.5 px-6 rounded-full flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl disabled:opacity-40 hover:scale-[1.01]"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-black" />
-                    <span>
-                      {isEs
-                        ? 'Sanitizando y Purgando Documento...'
-                        : 'Sanitizing & Purging Document...'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff className="w-4 h-4 text-black" />
-                    <span>
-                      {redactions.length > 0
-                        ? `${isEs ? 'Censurar PDF' : 'Redact PDF'} (${redactions.length} ${isEs ? 'parches' : 'patches'})`
-                        : isEs
-                          ? 'Censurar PDF'
-                          : 'Redact PDF'}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <div className="pt-2 flex items-center justify-between font-mono text-xs text-zinc-400 mt-2 border-t border-white/10">
-                <span className="flex items-center gap-1.5 text-[10px]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  {isEs ? 'Motor TrueRedact™ v4.0 Activo' : 'TrueRedact™ v4.0 Engine Active'}
-                </span>
-                <span className="flex items-center gap-1 text-white">
-                  <Database className="w-3 h-3" />
-                  {isEs ? '100% Local (Cero Servidores)' : '100% Local (Zero Servers)'}
-                </span>
-              </div>
-            </div>
+            {/* BOTÓN DE ACCIÓN ANCHO COMPLETO */}
+            <button
+              onClick={executeRedact}
+              disabled={isProcessing || redactions.length + autoRedactions.length === 0}
+              className="w-full bg-white text-black hover:bg-zinc-200 font-bold text-base py-4 px-6 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl disabled:opacity-40"
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin text-black" />
+                  <span>
+                    {isEs
+                      ? 'Sanitizando y Purgando Documento...'
+                      : 'Sanitizing & Purging Document...'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-5 h-5 text-black" />
+                  <span>
+                    {redactions.length > 0
+                      ? `${isEs ? 'Censurar PDF' : 'Redact PDF'} (${redactions.length} ${isEs ? 'parches' : 'patches'})`
+                      : isEs
+                        ? 'Censurar PDF'
+                        : 'Redact PDF'}
+                  </span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}

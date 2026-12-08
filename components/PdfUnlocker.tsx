@@ -17,7 +17,6 @@ import {
   EyeOff,
   Sliders,
   Zap,
-  Database,
   Package,
   Search,
   Trash2,
@@ -31,6 +30,7 @@ import { useFileStore } from '../store/useFileStore';
 import { useUIStore } from '../store/useUIStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import FoliarSuccessView from './FoliarSuccessView';
+import OptimizarFileGrid from './OptimizarFileGrid';
 import type { BatchDownloadItem } from './DownloadSuccessCard';
 
 import type {
@@ -114,6 +114,7 @@ export default function PdfUnlocker() {
   const [totalPages, setTotalPages] = useState<number>(1);
   const [thumbnails, setThumbnails] = useState<{ pageNum: number; dataUrl: string }[]>([]);
   const [isLoadingThumbnails, setIsLoadingThumbnails] = useState<boolean>(false);
+  const [showPreviewModal, setShowPreviewModal] = useState<boolean>(false);
   const [zoomModalImage, setZoomModalImage] = useState<string | null>(null);
 
   // === OPCIONES AVANZADAS ===
@@ -929,302 +930,171 @@ export default function PdfUnlocker() {
           />
         </div>
       ) : (
-        /* ÁREA DE TRABAJO PRINCIPAL: VISOR + SLOTS + PANEL DE CONTROL */
+        /* ÁREA DE TRABAJO MODELO ORGANIZAR: SECCIÓN 001 + SECCIÓN 002 (3 COLUMNAS) */
         <div className="flex flex-col gap-6 mb-6 font-sans">
-          {/* SECCIÓN 1: VISOR INTERACTIVO Y CAJAS DE ARCHIVOS */}
-          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+          {/* Inputs ocultos por slot */}
+          {slots.slice(0, 3).map((slot, sIdx) => (
+            <input
+              key={slot.id}
+              ref={getSlotInputRef(sIdx)}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(e) => handleSlotFileChange(sIdx, e)}
+            />
+          ))}
 
-            <div className="flex items-center justify-between pb-3 mb-5 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block mb-0.5">
-                  001 / VISOR INTERACTIVO Y ARCHIVOS CARGADOS
-                </span>
-                <h2 className="text-lg font-bold text-white tracking-tight font-sans uppercase">
-                  {isEs ? 'DOCUMENTOS SELECCIONADOS' : 'SELECTED DOCUMENTS'}
-                </h2>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="bg-zinc-900 border border-zinc-700 text-white text-[11px] font-bold px-3 py-1 rounded-full flex items-center gap-1.5 shadow-sm font-mono">
-                  <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                  <span>{isEs ? `Archivos (${files.length})` : `Files (${files.length})`}</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Grid 2 Columnas: Visor (50%) + Cajas de Archivos (50%) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* VISOR (6/12) */}
-              <div className="lg:col-span-6 flex flex-col justify-between bg-[#0c0c0f] border border-zinc-800/80 rounded-2xl p-4 min-h-[380px]">
-                <div className="flex items-center justify-between pb-3 border-b border-zinc-800/80 font-mono text-xs text-zinc-400">
-                  <div className="flex items-center gap-2 truncate">
-                    <FileText className="w-4 h-4 text-white flex-shrink-0" />
-                    <span className="text-white font-bold truncate max-w-[180px]">
-                      {activeFile?.name || (isEs ? 'Sin documento' : 'No document')}
-                    </span>
-                  </div>
-                  {activeFile && (
-                    <span className="text-[10px] bg-zinc-800 text-zinc-300 px-2 py-0.5 rounded border border-zinc-700">
-                      {formatFileSize(activeFile.size)}
-                    </span>
-                  )}
-                </div>
-
-                {/* Contenido Central del Visor */}
-                <div className="flex-1 flex flex-col items-center justify-center my-3 relative min-h-[240px]">
-                  {isLoadingThumbnails ? (
-                    <div className="flex flex-col items-center gap-2 text-zinc-500 font-mono text-xs">
-                      <Loader2 className="w-6 h-6 animate-spin text-white" />
-                      <span>{isEs ? 'Analizando estructura...' : 'Analyzing structure...'}</span>
-                    </div>
-                  ) : thumbnails.length > 0 ? (
-                    (() => {
-                      const activeThumb =
-                        thumbnails.find((t) => t.pageNum === previewPageNum) || thumbnails[0];
-                      return (
-                        <div className="relative group max-h-[300px] max-w-full flex items-center justify-center">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={activeThumb.dataUrl}
-                            alt={`Página ${activeThumb.pageNum}`}
-                            className="max-h-[290px] w-auto object-contain rounded-lg border border-zinc-700 shadow-xl bg-white"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setZoomModalImage(activeThumb.dataUrl)}
-                            className="absolute top-2 right-2 p-1.5 bg-black/70 hover:bg-black text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-md"
-                            title={isEs ? 'Ver en tamaño completo' : 'Full preview'}
-                          >
-                            <Maximize2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      );
-                    })()
+          {/* SECCIÓN 001: GRID DE DOCUMENTOS MODELO ORGANIZAR */}
+          <OptimizarFileGrid
+            slots={slots}
+            activeSlotIndex={activeSlotIndex}
+            onSelectSlot={(idx) => setActiveSlotIndex(idx)}
+            onRemoveSlot={handleRemoveSlot}
+            onAddMoreClick={(nextEmptyIdx) => {
+              if (nextEmptyIdx >= 0 && nextEmptyIdx < 3) {
+                getSlotInputRef(nextEmptyIdx).current?.click();
+              } else {
+                fileInputRef.current?.click();
+              }
+            }}
+            onDropFiles={(droppedFiles) => {
+              if (droppedFiles.length === 0) return;
+              if (droppedFiles.length === 1) {
+                const emptyIdx = slots.findIndex((s) => s.file === null);
+                if (emptyIdx !== -1) {
+                  loadSingleFileIntoSlot(emptyIdx, droppedFiles[0]);
+                } else {
+                  setSlots((prev) => [
+                    ...prev,
+                    { id: `slot-${prev.length + 1}`, file: droppedFiles[0] },
+                  ]);
+                  setActiveSlotIndex(slots.length);
+                }
+              } else {
+                setSlots((prev) => {
+                  const next = [...prev];
+                  let addedIdx = 0;
+                  for (let i = 0; i < next.length && addedIdx < droppedFiles.length; i++) {
+                    if (!next[i].file) next[i] = { ...next[i], file: droppedFiles[addedIdx++] };
+                  }
+                  while (addedIdx < droppedFiles.length) {
+                    next.push({ id: `slot-${next.length + 1}`, file: droppedFiles[addedIdx++] });
+                  }
+                  return next;
+                });
+                setActiveSlotIndex(0);
+                setResults([]);
+                setCompletedResult(null);
+              }
+              toast.success(
+                isEs
+                  ? `${droppedFiles.length} PDF(s) añadido(s)`
+                  : `${droppedFiles.length} PDF(s) added`,
+              );
+            }}
+            onClearAll={handleRemoveAllFiles}
+            onInspectSlot={(idx) => {
+              setActiveSlotIndex(idx);
+              setShowPreviewModal(true);
+            }}
+            sectionLabel={isEs ? '001 / ARCHIVOS A DESBLOQUEAR' : '001 / FILES TO UNLOCK'}
+            tipText={
+              isEs
+                ? 'Detectamos cifrado de apertura o restricciones de permisos automáticamente para liberar tus PDFs en memoria local'
+                : 'Opening encryption and permission locks are detected automatically to unlock your PDFs in local RAM'
+            }
+            isEs={isEs}
+            securityBadgeText={isEs ? 'Descifrado 100% Local' : '100% Local Decryption'}
+            renderCardBadge={(_slot, sIdx) => {
+              const detection = detectionMap[sIdx];
+              if (!detection) return null;
+              return (
+                <span
+                  className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border ${
+                    detection.type === 'encrypted'
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+                      : detection.type === 'owner-only'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                        : 'bg-zinc-900 text-zinc-400 border-zinc-700'
+                  }`}
+                >
+                  {detection.type === 'encrypted' ? (
+                    <>
+                      <Lock className="w-2.5 h-2.5" />
+                      {isEs ? 'Requiere Clave' : 'Needs Password'}
+                    </>
+                  ) : detection.type === 'owner-only' ? (
+                    <>
+                      <Zap className="w-2.5 h-2.5" />
+                      {isEs ? '1-Clic Listo' : '1-Click Ready'}
+                    </>
+                  ) : isEs ? (
+                    'Sin Candado'
                   ) : (
-                    <div className="flex flex-col items-center justify-center gap-2 text-zinc-500 font-mono text-xs text-center p-4">
-                      <Lock className="w-8 h-8 text-amber-400" />
-                      <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-500/30 uppercase">
-                        {isEs ? 'DOCUMENTO BLOQUEADO' : 'LOCKED DOCUMENT'}
-                      </span>
-                      <p className="text-zinc-400 text-[11px] max-w-xs">
-                        {isEs
-                          ? isOwnerOnly
-                            ? 'Este archivo solo tiene restricciones de edición/impresión. ¡Listo para desbloquear sin clave!'
-                            : 'Ingresa la contraseña en el Panel de Control inferior para descifrar.'
-                          : 'Enter password in the Control Panel below to decrypt.'}
-                      </p>
-                    </div>
+                    'Unlocked'
+                  )}
+                </span>
+              );
+            }}
+          >
+            {/* BARRA INFERIOR DE INSPECCIÓN CRIPTOGRÁFICA ACTIVA */}
+            {activeFile && (
+              <div className="bg-[#0e0e13] border border-zinc-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="font-bold text-white truncate max-w-[200px] sm:max-w-[300px]">
+                    {activeFile.name}
+                  </span>
+                  <span className="text-zinc-500">({formatFileSize(activeFile.size)})</span>
+                  {activeDetection && (
+                    <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold">
+                      {activeDetection.encryptionAlgorithm}
+                    </span>
                   )}
                 </div>
-
-                {/* Footer Paginación */}
-                {thumbnails.length > 0 && (
-                  <div className="space-y-2 pt-2 border-t border-zinc-800/80 font-mono">
-                    <div className="flex items-center justify-between text-xs text-zinc-400">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewPageNum((p) => Math.max(1, p - 1))}
-                        disabled={previewPageNum <= 1}
-                        className="px-2 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
-                      >
-                        ◀ {isEs ? 'Anterior' : 'Previous'}
-                      </button>
-                      <span className="text-[11px] font-bold text-white">
-                        {previewPageNum} / {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewPageNum((p) => Math.min(totalPages, p + 1))}
-                        disabled={previewPageNum >= totalPages}
-                        className="px-2 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
-                      >
-                        {isEs ? 'Siguiente' : 'Next'} ▶
-                      </button>
-                    </div>
-
-                    <div className="flex gap-2 overflow-x-auto py-1 custom-scrollbar">
-                      {thumbnails.map((thumb) => (
-                        <div
-                          key={thumb.pageNum}
-                          onClick={() => setPreviewPageNum(thumb.pageNum)}
-                          className={`flex-shrink-0 w-12 h-16 rounded border overflow-hidden cursor-pointer transition-all ${
-                            previewPageNum === thumb.pageNum
-                              ? 'border-white ring-2 ring-white/40 scale-105'
-                              : 'border-zinc-800 opacity-60 hover:opacity-100'
-                          }`}
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={thumb.dataUrl}
-                            alt={`Thumb ${thumb.pageNum}`}
-                            className="w-full h-full object-cover bg-white"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>
+                    {isEs ? `Vista previa (${totalPages} págs.)` : `Preview (${totalPages} pgs)`}
+                  </span>
+                </button>
               </div>
+            )}
+          </OptimizarFileGrid>
 
-              {/* LISTA DE ARCHIVOS / CAJAS (6/12) */}
-              <div className="lg:col-span-6 flex flex-col justify-start gap-3 h-full overflow-y-auto max-h-[480px] custom-scrollbar pr-1">
-                {slots.map((slot, sIdx) => {
-                  const isLoaded = slot.file !== null;
-                  const isActive = isLoaded && sIdx === activeSlotIndex;
-                  const detection = detectionMap[sIdx];
-
-                  return (
-                    <div
-                      key={slot.id}
-                      onClick={() => {
-                        if (isLoaded) {
-                          setActiveSlotIndex(sIdx);
-                        } else {
-                          getSlotInputRef(sIdx).current?.click();
-                        }
-                      }}
-                      className={`rounded-2xl border-2 transition-all p-3.5 flex items-center justify-between cursor-pointer min-h-[95px] relative group shadow-sm ${
-                        isActive
-                          ? 'bg-zinc-800/80 border-white shadow-white/10'
-                          : isLoaded
-                            ? 'bg-[#121217] border-zinc-700/80 hover:border-zinc-500'
-                            : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-zinc-600 hover:bg-[#121218]'
-                      }`}
-                    >
-                      <input
-                        ref={getSlotInputRef(sIdx)}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        className="hidden"
-                        onChange={(e) => handleSlotFileChange(sIdx, e)}
-                      />
-
-                      {isLoaded ? (
-                        <div className="flex items-center justify-between w-full gap-3 font-mono">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`p-2.5 rounded-xl border flex-shrink-0 ${
-                                isActive
-                                  ? 'bg-white/20 border-white text-white'
-                                  : 'bg-zinc-800 border-zinc-700 text-zinc-300'
-                              }`}
-                            >
-                              <FileText className="w-5 h-5 text-white" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[10px] font-bold text-zinc-500 uppercase">
-                                  {isEs ? `Archivo ${sIdx + 1}` : `File ${sIdx + 1}`}
-                                </span>
-                                {isActive && (
-                                  <span className="text-[9px] px-1.5 py-0.2 bg-white/20 text-white rounded border border-white/40 font-bold">
-                                    {isEs ? 'Activo' : 'Active'}
-                                  </span>
-                                )}
-                                {detection && (
-                                  <span
-                                    className={`text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                                      detection.type === 'encrypted'
-                                        ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                                        : detection.type === 'owner-only'
-                                          ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                                          : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-                                    }`}
-                                  >
-                                    {detection.type === 'encrypted' ? (
-                                      <>
-                                        <Lock className="w-2.5 h-2.5" />
-                                        {isEs ? 'Requiere Clave' : 'Needs Password'}
-                                      </>
-                                    ) : detection.type === 'owner-only' ? (
-                                      <>
-                                        <Zap className="w-2.5 h-2.5" />
-                                        {isEs ? '1-Clic Listo' : '1-Click Ready'}
-                                      </>
-                                    ) : isEs ? (
-                                      'Sin Candado'
-                                    ) : (
-                                      'Unlocked'
-                                    )}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-bold text-white truncate max-w-[200px] sm:max-w-[240px] font-sans mt-0.5">
-                                {slot.file!.name}
-                              </p>
-                              <div className="flex items-center gap-2 text-[10px] text-zinc-400">
-                                <span>{formatFileSize(slot.file!.size)}</span>
-                                {detection?.encryptionAlgorithm && (
-                                  <span className="text-zinc-500">
-                                    • {detection.encryptionAlgorithm}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => handleRemoveSlot(sIdx, e)}
-                              className="p-1.5 hover:bg-red-500/20 text-zinc-500 hover:text-red-400 rounded-lg transition-colors cursor-pointer"
-                              title={isEs ? 'Eliminar de la lista' : 'Remove from list'}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between w-full font-mono">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 group-hover:text-zinc-300 group-hover:border-zinc-700 transition-colors">
-                              <Plus className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-zinc-400 group-hover:text-zinc-200 transition-colors font-sans">
-                                {isEs
-                                  ? `+ Añadir otro PDF (${sIdx + 1})`
-                                  : `+ Add another PDF (${sIdx + 1})`}
-                              </p>
-                              <span className="text-[10px] text-zinc-600 group-hover:text-zinc-500">
-                                .pdf
-                              </span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold text-zinc-600 bg-zinc-900/60 px-2 py-1 rounded border border-zinc-800/80">
-                            {isEs ? 'Disponible' : 'Available'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* SECCIÓN 2: PANEL DE CONTROL Y CONFIGURACIÓN CRIPTOGRÁFICA */}
+          {/* SECCIÓN 002: CONFIGURACIÓN CRIPTOGRÁFICA (MODELO 3 COLUMNAS UNIR PDF) */}
           <div
             ref={controlPanelRef}
-            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5 relative overflow-hidden font-sans"
+            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-6 relative overflow-hidden font-sans"
           >
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800 font-sans">
+            {/* Cabecera Sección 002 */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
               <div>
                 <span className="text-[10px] text-zinc-400 font-mono tracking-wider uppercase font-semibold block mb-1">
-                  002 / PARÁMETROS CRIPTOGRÁFICOS Y ACCIONES
+                  {isEs ? '002 / CONFIGURACIÓN DE DESBLOQUEO' : '002 / UNLOCK CONFIGURATION'}
                 </span>
-                <h2 className="text-xl font-bold text-white tracking-tight font-sans uppercase">
-                  {isEs ? 'PANEL DE CONTROL DE DESBLOQUEO' : 'UNLOCK CONTROL PANEL'}
+                <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2 font-sans uppercase">
+                  <Unlock className="w-5 h-5 text-white" />
+                  <span>
+                    {isEs
+                      ? 'PARÁMETROS CRIPTOGRÁFICOS Y LIBERACIÓN'
+                      : 'CRYPTOGRAPHIC PARAMETERS & UNLOCK'}
+                  </span>
                 </h2>
               </div>
-              <div className="bg-zinc-900 p-2.5 rounded-xl border border-zinc-700 text-white shadow-sm">
-                <Unlock className="w-5 h-5 text-white" />
+              <div className="flex items-center gap-2 font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{isEs ? 'Descifrado 100% en RAM local' : '100% Local RAM Decrypt'}</span>
               </div>
             </div>
 
-            {/* CALLOUT DE 1-CLIC SI EL ARCHIVO NO TIENE USER PASSWORD */}
+            {/* CALLOUT 1-CLIC */}
             {isOwnerOnly && (
               <motion.div
                 initial={{ opacity: 0, y: -5 }}
@@ -1242,192 +1112,209 @@ export default function PdfUnlocker() {
                   </h4>
                   <p className="text-[11px] text-zinc-300 leading-relaxed">
                     {isEs
-                      ? 'Este documento solo tiene candados de permisos (impresión, copia o edición). NO requiere contraseña para abrirse. Al pulsar el botón inferior se eliminará toda restricción conservando el 100% de vectores, texto y fuentes sin pérdida.'
-                      : 'This document only has permissions locks (printing, copying, or editing). NO open password required. Clicking below will remove all locks preserving 100% of vectors, text, and fonts losslessly.'}
+                      ? 'Este documento solo tiene candados de permisos (impresión, copia o edición). NO requiere contraseña para abrirse; se liberará conservando vectores, texto y fuentes sin pérdida.'
+                      : 'This document only has permissions locks (printing, copying, or editing). NO open password required; it will unlock preserving vectors, text, and fonts losslessly.'}
                   </p>
                 </div>
               </motion.div>
             )}
 
-            {/* INSPECTOR DE SEGURIDAD DETALLADO */}
-            {activeDetection && (
-              <div className="p-4 rounded-2xl border border-zinc-700/80 bg-[#121217] text-zinc-300 shadow-inner">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span className="text-xs font-bold font-mono uppercase tracking-wider text-white">
-                      {isEs ? 'INSPECCIÓN CRIPTOGRÁFICA' : 'CRYPTOGRAPHIC INSPECTION'}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-bold">
-                    {activeDetection.encryptionAlgorithm}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold leading-tight text-zinc-200 mb-1">
-                  {activeDetection.message}
-                </p>
-                <p className="text-[10px] opacity-70 font-mono text-zinc-400">
-                  {activeDetection.details}
-                </p>
-
-                {/* MATRIZ DE PERMISOS ANTES VS DESPUÉS */}
-                <div className="mt-4 pt-3 border-t border-zinc-800">
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider font-mono block mb-2">
-                    {isEs
-                      ? 'MATRIZ DE PERMISOS (ANTES ➔ DESPUÉS)'
-                      : 'PERMISSIONS MATRIX (BEFORE ➔ AFTER)'}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[10px]">
-                    {[
-                      {
-                        label: isEs ? 'Impresión Alta Resolución' : 'High-Res Print',
-                        before: activeDetection.permissions?.printing,
-                      },
-                      {
-                        label: isEs ? 'Copiar Texto e Imágenes' : 'Copy Text/Images',
-                        before: activeDetection.permissions?.copying,
-                      },
-                      {
-                        label: isEs ? 'Modificar Documento' : 'Modify Document',
-                        before: activeDetection.permissions?.modifying,
-                      },
-                      {
-                        label: isEs ? 'Rellenar Formularios' : 'Fill Forms',
-                        before: activeDetection.permissions?.fillingForms,
-                      },
-                    ].map((perm, idx) => (
-                      <div
-                        key={idx}
-                        className="bg-zinc-900/80 p-2 rounded-xl border border-zinc-800 flex flex-col gap-1"
-                      >
-                        <span className="text-zinc-400 truncate">{perm.label}</span>
-                        <div className="flex items-center gap-1.5 font-bold">
-                          <span className={perm.before ? 'text-emerald-400' : 'text-red-400'}>
-                            {perm.before ? '✓' : '✗'}
-                          </span>
-                          <span className="text-zinc-600">➔</span>
-                          <span className="text-emerald-400 font-bold">
-                            ✓ {isEs ? 'LIBRE' : 'FREE'}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ENTRADA DE CONTRASEÑA (SI REQUIERE CLAVE DE APERTURA) */}
-            <AnimatePresence>
-              {(isEncryptedWithOpenPassword || hasAnyEncrypted) && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="p-4 rounded-2xl border border-amber-500/30 bg-amber-950/10"
-                >
-                  <label className="text-xs font-bold text-amber-300 block mb-2 font-mono flex items-center gap-1.5">
-                    <KeyRound className="w-4 h-4 text-amber-400" />
-                    {isEs ? 'CONTRASEÑA DE APERTURA DEL DOCUMENTO:' : 'DOCUMENT OPENING PASSWORD:'}
+            {/* 3 COLUMNAS DE CONFIGURACIÓN */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 font-mono">
+              {/* COLUMNA 1: INSPECCIÓN Y MATRIZ DE PERMISOS */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    {isEs ? '1. INSPECCIÓN Y MATRIZ' : '1. INSPECTION'}
                   </label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder={
-                        isEs
-                          ? 'Escribe la contraseña para desbloquear...'
-                          : 'Type document password...'
-                      }
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      disabled={isProcessing}
-                      className="w-full p-3.5 pr-10 bg-zinc-900 border border-white/10 hover:border-white/20 rounded-xl text-white text-xs outline-none focus:border-white transition-colors font-mono placeholder-zinc-500"
-                    />
+                  {activeDetection && (
+                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-zinc-300 font-bold truncate max-w-[130px]">
+                      {activeDetection.encryptionAlgorithm}
+                    </span>
+                  )}
+                </div>
+
+                {activeDetection ? (
+                  <>
+                    <div>
+                      <p className="text-xs font-bold text-white font-sans">
+                        {activeDetection.message}
+                      </p>
+                      {activeDetection.details && (
+                        <p className="text-[10px] text-zinc-400 mt-0.5 leading-snug">
+                          {activeDetection.details}
+                        </p>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[10px] pt-2 border-t border-white/10">
+                      {[
+                        {
+                          label: isEs ? 'Impresión' : 'Print',
+                          before: activeDetection.permissions?.printing,
+                        },
+                        {
+                          label: isEs ? 'Copiar Texto' : 'Copy Text',
+                          before: activeDetection.permissions?.copying,
+                        },
+                        {
+                          label: isEs ? 'Modificar' : 'Modify',
+                          before: activeDetection.permissions?.modifying,
+                        },
+                        {
+                          label: isEs ? 'Formularios' : 'Forms',
+                          before: activeDetection.permissions?.fillingForms,
+                        },
+                      ].map((perm, idx) => (
+                        <div
+                          key={idx}
+                          className="bg-zinc-900/80 p-2 rounded-xl border border-zinc-800 flex flex-col gap-0.5"
+                        >
+                          <span className="text-zinc-400 truncate">{perm.label}</span>
+                          <div className="flex items-center gap-1 font-bold">
+                            <span className={perm.before ? 'text-emerald-400' : 'text-red-400'}>
+                              {perm.before ? '✓' : '✗'}
+                            </span>
+                            <span className="text-zinc-600">➔</span>
+                            <span className="text-emerald-400">✓ {isEs ? 'LIBRE' : 'FREE'}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="text-xs text-zinc-500">
+                    {isEs
+                      ? 'Selecciona un archivo arriba para inspeccionar su matriz criptográfica.'
+                      : 'Select a file above to inspect its cryptographic matrix.'}
+                  </p>
+                )}
+              </div>
+
+              {/* COLUMNA 2: CONTRASEÑA Y RECUPERACIÓN */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3">
+                <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                  {isEs ? '2. CLAVE Y RECUPERACIÓN' : '2. PASSWORD & RECOVERY'}
+                </label>
+
+                {isEncryptedWithOpenPassword || hasAnyEncrypted ? (
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder={
+                          isEs
+                            ? 'Escribe la contraseña para descifrar...'
+                            : 'Type opening password...'
+                        }
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        disabled={isProcessing}
+                        className="w-full p-2.5 pr-10 bg-zinc-900 border border-white/15 hover:border-white/30 rounded-xl text-white text-xs outline-none focus:border-white transition-colors placeholder-zinc-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[10px] text-zinc-400 leading-relaxed">
+                      {isEs
+                        ? '🔒 Clave procesada únicamente en la RAM del Web Worker.'
+                        : '🔒 Processed locally in Web Worker RAM only.'}
+                    </p>
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                      onClick={executeRecoveryUnlock}
+                      disabled={isProcessing}
+                      className="w-full flex items-center justify-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-bold py-2.5 px-3 rounded-xl text-[11px] transition-all cursor-pointer disabled:opacity-40"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      <Search className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="truncate">
+                        {isEs
+                          ? 'Recuperación Inteligente (PINs)'
+                          : 'Smart Recovery (PINs & Patterns)'}
+                      </span>
                     </button>
                   </div>
-                  <span className="text-[10px] text-zinc-400 font-mono mt-1.5 block">
-                    {isEs
-                      ? '🔒 Esta clave solo se procesa localmente en la memoria RAM del Web Worker.'
-                      : '🔒 This password is only processed in Web Worker RAM.'}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={executeRecoveryUnlock}
-                    disabled={isProcessing}
-                    className="mt-3 w-full flex items-center justify-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/25 text-amber-300 font-bold py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer disabled:opacity-40 font-mono shadow-sm"
-                  >
-                    <Search className="w-4 h-4 text-amber-400" />
-                    <span>
+                ) : (
+                  <div className="p-3 rounded-xl bg-zinc-900/70 border border-white/10 space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{isEs ? 'Sin clave de apertura' : 'No open password'}</span>
+                    </div>
+                    <p className="text-[10px] text-zinc-400 leading-relaxed">
                       {isEs
-                        ? '¿OLVIDASTE LA CLAVE? PROBAR RECUPERACIÓN INTELIGENTE (PINS & PATRONES)'
-                        : 'FORGOT PASSWORD? TRY SMART RECOVERY (PINS & PATTERNS)'}
-                    </span>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {/* OPCIONES DE SALIDA */}
-            <div className="p-4 bg-zinc-950/60 border border-white/10 rounded-2xl font-mono text-xs">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <Sliders className="w-3.5 h-3.5 text-white" />
-                  <span className="font-bold text-white uppercase">
-                    {isEs ? 'Ajustes de Guardado' : 'Save Settings'}
-                  </span>
-                </div>
+                        ? 'No necesitas ingresar contraseña. El desbloqueo eliminará los permisos restringidos directamente.'
+                        : 'No password needed. Unlocking will strip permission restrictions directly.'}
+                    </p>
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div
-                  onClick={() => setStripMetadata((v) => !v)}
-                  className="flex items-center justify-between p-3 bg-zinc-900 rounded-xl border border-white/10 cursor-pointer hover:border-white/20 transition"
-                >
-                  <div>
-                    <p className="text-[11px] font-bold text-white">
-                      {isEs ? 'Eliminar metadatos ocultos' : 'Strip hidden metadata'}
-                    </p>
-                    <p className="text-[9px] text-zinc-500">
-                      {isEs
-                        ? 'Limpia creador, autor y fecha de origen'
-                        : 'Clears creator, author & dates'}
-                    </p>
-                  </div>
+              {/* COLUMNA 3: AJUSTES DE GUARDADO */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3 flex flex-col justify-between md:col-span-2 lg:col-span-1">
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Sliders className="w-3.5 h-3.5 text-white" />
+                    {isEs ? '3. AJUSTES DE GUARDADO' : '3. SAVE SETTINGS'}
+                  </label>
+
                   <div
-                    className={`w-9 h-5 rounded-full relative transition-all ${
-                      stripMetadata ? 'bg-white' : 'bg-zinc-700'
-                    }`}
+                    onClick={() => setStripMetadata((v) => !v)}
+                    className="flex items-center justify-between p-3 bg-zinc-900 rounded-xl border border-white/10 cursor-pointer hover:border-white/20 transition"
                   >
+                    <div className="pr-2">
+                      <p className="text-[11px] font-bold text-white font-sans">
+                        {isEs ? 'Eliminar metadatos ocultos' : 'Strip hidden metadata'}
+                      </p>
+                      <p className="text-[10px] text-zinc-500">
+                        {isEs ? 'Limpia creador, autor y fechas' : 'Clears creator, author & dates'}
+                      </p>
+                    </div>
                     <div
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${
-                        stripMetadata ? 'left-4' : 'left-0.5'
-                      }`}
+                      className={`w-9 h-5 rounded-full relative transition-all shrink-0 ${stripMetadata ? 'bg-white' : 'bg-zinc-700'}`}
+                    >
+                      <div
+                        className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${stripMetadata ? 'left-4' : 'left-0.5'}`}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] text-zinc-400 block mb-1.5">
+                      {isEs ? 'Sufijo de salida:' : 'Output file suffix:'}
+                    </label>
+                    <input
+                      type="text"
+                      value={customSuffix}
+                      onChange={(e) => setCustomSuffix(e.target.value)}
+                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] rounded-lg px-3 py-2 focus:outline-none focus:border-white/40 transition"
                     />
+                    <p className="text-[10px] text-zinc-500 mt-1 truncate">
+                      {activeFile?.name?.replace(/\.[^/.]+$/, '') ?? 'archivo'}
+                      {customSuffix}.pdf
+                    </p>
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[10px] text-zinc-400 block mb-1">
-                    {isEs ? 'Sufijo para los archivos desbloqueados:' : 'Unlocked file suffix:'}
-                  </label>
-                  <input
-                    type="text"
-                    value={customSuffix}
-                    onChange={(e) => setCustomSuffix(e.target.value)}
-                    className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] font-mono rounded-lg px-3 py-2.5 focus:outline-none focus:border-white/40 transition"
-                  />
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>{isEs ? 'Motor Web Worker RAM' : 'Web Worker RAM'}</span>
+                  <span className="text-white font-bold">
+                    {files.length} {isEs ? 'archivo(s)' : 'file(s)'}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* PROGRESO EN VIVO (CON VELOCÍMETRO DE RECUPERACIÓN) */}
+            {/* PROGRESO EN VIVO */}
             <AnimatePresence>
               {isProcessing && (
                 <motion.div
@@ -1479,68 +1366,184 @@ export default function PdfUnlocker() {
             </AnimatePresence>
 
             {/* BOTÓN PRINCIPAL DE ACCIÓN */}
-            <div>
-              <button
-                onClick={executeUnlock}
-                disabled={isProcessing || files.length === 0}
-                className={`w-full font-bold py-4 px-6 rounded-full text-sm transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-xl disabled:opacity-50 disabled:cursor-not-allowed ${
-                  isOwnerOnly
-                    ? 'bg-gradient-to-r from-emerald-400 to-white text-black hover:opacity-90 shadow-[0_0_25px_rgba(52,211,153,0.3)]'
-                    : 'bg-white text-black hover:bg-zinc-200'
-                }`}
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-black" />
-                    <span>
-                      {isEs ? 'Desbloqueando documento(s)...' : 'Unlocking document(s)...'}
-                    </span>
-                  </>
-                ) : isOwnerOnly ? (
-                  <>
-                    <Zap className="w-4 h-4 text-black" />
-                    <span>
-                      {isEs
-                        ? files.length > 1
-                          ? `DESBLOQUEAR ${files.length} ARCHIVOS (1-CLIC)`
-                          : 'DESBLOQUEAR AHORA (1-CLIC SIN CONTRASEÑA)'
-                        : files.length > 1
-                          ? `UNLOCK ${files.length} FILES (1-CLICK)`
-                          : 'UNLOCK NOW (1-CLICK NO PASSWORD)'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Unlock className="w-4 h-4 text-black" />
-                    <span>
-                      {isEs
-                        ? files.length > 1
-                          ? `DESBLOQUEAR ${files.length} ARCHIVOS`
-                          : 'DESBLOQUEAR PDF'
-                        : files.length > 1
-                          ? `UNLOCK ${files.length} FILES`
-                          : 'UNLOCK PDF'}
-                    </span>
-                  </>
-                )}
-              </button>
-
-              <div className="pt-3 mt-4 border-t border-white/10 flex items-center justify-between font-mono text-xs text-zinc-400">
-                <span className="flex items-center gap-1.5 text-[11px]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  {isEs
-                    ? 'Motor Web Worker Activo • Sin Bloqueo de Interfaz'
-                    : 'Web Worker Active • Non-blocking'}
-                </span>
-                <span className="flex items-center gap-1 text-white text-[11px]">
-                  <Database className="w-3.5 h-3.5" />
-                  {isEs ? '100% Seguro en RAM' : '100% RAM Secure'}
-                </span>
-              </div>
-            </div>
+            <button
+              onClick={executeUnlock}
+              disabled={isProcessing || files.length === 0}
+              className={`w-full font-bold py-4 px-6 rounded-xl text-base transition-all flex items-center justify-center gap-2.5 cursor-pointer shadow-xl disabled:opacity-40 disabled:cursor-not-allowed ${
+                isOwnerOnly
+                  ? 'bg-gradient-to-r from-emerald-400 to-white text-black hover:opacity-90 shadow-[0_0_25px_rgba(52,211,153,0.3)]'
+                  : 'bg-white text-black hover:bg-zinc-200'
+              }`}
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin text-black" />
+                  <span>{isEs ? 'Desbloqueando documento(s)...' : 'Unlocking document(s)...'}</span>
+                </>
+              ) : isOwnerOnly ? (
+                <>
+                  <Zap className="w-5 h-5 text-black" />
+                  <span>
+                    {isEs
+                      ? files.length > 1
+                        ? `DESBLOQUEAR ${files.length} ARCHIVOS (1-CLIC)`
+                        : 'DESBLOQUEAR AHORA (1-CLIC SIN CONTRASEÑA)'
+                      : files.length > 1
+                        ? `UNLOCK ${files.length} FILES (1-CLICK)`
+                        : 'UNLOCK NOW (1-CLICK NO PASSWORD)'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Unlock className="w-5 h-5 text-black" />
+                  <span>
+                    {isEs
+                      ? files.length > 1
+                        ? `DESBLOQUEAR ${files.length} ARCHIVOS`
+                        : 'DESBLOQUEAR PDF'
+                      : files.length > 1
+                        ? `UNLOCK ${files.length} FILES`
+                        : 'UNLOCK PDF'}
+                  </span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}
+
+      {/* MODAL DE VISTA PREVIA DEL DOCUMENTO */}
+      <AnimatePresence>
+        {showPreviewModal && activeFile && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+            onClick={() => setShowPreviewModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl max-h-[90vh] bg-[#121217] border border-zinc-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col font-mono"
+            >
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/70">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-white shrink-0" />
+                  <span className="text-xs font-bold text-white truncate max-w-[240px] sm:max-w-[380px]">
+                    {activeFile.name}
+                  </span>
+                  <span className="text-[10px] text-zinc-400">
+                    ({formatFileSize(activeFile.size)})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(false)}
+                  className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-auto p-5 bg-[#0a0a0d] flex flex-col justify-between gap-4">
+                {isLoadingThumbnails ? (
+                  <div className="flex flex-col items-center justify-center gap-2 text-zinc-500 text-xs min-h-[260px]">
+                    <Loader2 className="w-6 h-6 animate-spin text-white" />
+                    <span>{isEs ? 'Analizando estructura...' : 'Analyzing structure...'}</span>
+                  </div>
+                ) : thumbnails.length > 0 ? (
+                  (() => {
+                    const activeThumb =
+                      thumbnails.find((t) => t.pageNum === previewPageNum) || thumbnails[0];
+                    return (
+                      <div className="flex flex-col items-center gap-4">
+                        <div className="relative group flex items-center justify-center">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={activeThumb.dataUrl}
+                            alt={`Página ${activeThumb.pageNum}`}
+                            className="max-h-[420px] w-auto object-contain rounded-lg border border-zinc-700 shadow-xl bg-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setZoomModalImage(activeThumb.dataUrl)}
+                            className="absolute top-2 right-2 p-1.5 bg-black/70 hover:bg-black text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-md"
+                            title={isEs ? 'Ver en tamaño completo' : 'Full preview'}
+                          >
+                            <Maximize2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="w-full space-y-2 pt-2 border-t border-zinc-800/80">
+                          <div className="flex items-center justify-between text-xs text-zinc-400">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPageNum((p) => Math.max(1, p - 1))}
+                              disabled={previewPageNum <= 1}
+                              className="px-2.5 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
+                            >
+                              ◀ {isEs ? 'Anterior' : 'Previous'}
+                            </button>
+                            <span className="text-[11px] font-bold text-white">
+                              {previewPageNum} / {totalPages}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPageNum((p) => Math.min(totalPages, p + 1))}
+                              disabled={previewPageNum >= totalPages}
+                              className="px-2.5 py-1 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded text-zinc-300 disabled:opacity-30 cursor-pointer text-[11px]"
+                            >
+                              {isEs ? 'Siguiente' : 'Next'} ▶
+                            </button>
+                          </div>
+
+                          <div className="flex gap-2 overflow-x-auto py-1 custom-scrollbar">
+                            {thumbnails.map((thumb) => (
+                              <div
+                                key={thumb.pageNum}
+                                onClick={() => setPreviewPageNum(thumb.pageNum)}
+                                className={`flex-shrink-0 w-12 h-16 rounded border overflow-hidden cursor-pointer transition-all ${
+                                  previewPageNum === thumb.pageNum
+                                    ? 'border-white ring-2 ring-white/40 scale-105'
+                                    : 'border-zinc-800 opacity-60 hover:opacity-100'
+                                }`}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={thumb.dataUrl}
+                                  alt={`Thumb ${thumb.pageNum}`}
+                                  className="w-full h-full object-cover bg-white"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <div className="flex flex-col items-center justify-center gap-2 text-zinc-500 text-xs text-center p-8 min-h-[260px]">
+                    <Lock className="w-8 h-8 text-amber-400" />
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-500/30 uppercase">
+                      {isEs ? 'DOCUMENTO BLOQUEADO' : 'LOCKED DOCUMENT'}
+                    </span>
+                    <p className="text-zinc-400 text-[11px] max-w-xs">
+                      {isEs
+                        ? isOwnerOnly
+                          ? 'Este archivo solo tiene restricciones de edición/impresión. ¡Listo para desbloquear sin clave!'
+                          : 'Ingresa la contraseña debajo para descifrar y visualizar el contenido.'
+                        : 'Enter password below to decrypt and preview.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL DE ZOOM DE MINIATURA */}
       <AnimatePresence>

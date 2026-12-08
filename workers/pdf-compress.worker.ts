@@ -10,11 +10,11 @@
  * 6. Soporte completo de Zero-Copy Transferable ArrayBuffers para rendimiento a 60 FPS sin congelar la UI.
  */
 
+import './worker-document-polyfill';
 import { PDFDocument, PDFName, PDFDict, PDFRawStream, PDFNumber, PDFRef } from 'pdf-lib';
-import * as pdfjsLib from 'pdfjs-dist';
+import type { PDFPageProxy } from 'pdfjs-dist';
 import pako from 'pako';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
+import { destroyPdfDocument, loadLocalPdfjsDocument } from '../lib/pdfjs-client';
 
 // ============================================================
 // TIPOS E INTERFACES EXPORTADAS
@@ -625,7 +625,7 @@ function optimizeFlateStreams(pdfDoc: PDFDocument): number {
 // ============================================================
 
 async function rasterizePageToNewPdf(
-  pdfPage: pdfjsLib.PDFPageProxy,
+  pdfPage: PDFPageProxy,
   targetPdf: PDFDocument,
   scale: number,
   jpegQuality: number,
@@ -739,7 +739,7 @@ async function compressSinglePdf(
       stage: 'optimizing_images',
     });
 
-    const pdfjsDoc = await pdfjsLib.getDocument({ data: fileBuffer }).promise;
+    const pdfjsDoc = await loadLocalPdfjsDocument(fileBuffer);
     const newPdf = await PDFDocument.create();
 
     const scale = options.dpiMode === '72' ? 1.0 : options.dpiMode === '150' ? 2.0 : 1.33;
@@ -772,10 +772,7 @@ async function compressSinglePdf(
       }
     }
 
-    try {
-      pdfjsDoc.cleanup();
-      (pdfjsDoc as any).destroy?.();
-    } catch {}
+    await destroyPdfDocument(pdfjsDoc);
 
     pagesPreservedVector = 0;
 

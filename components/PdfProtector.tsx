@@ -16,7 +16,6 @@ import {
   Shield,
   KeyRound,
   SlidersHorizontal,
-  Database,
   Package,
   Sparkles,
   Trash2,
@@ -29,6 +28,7 @@ import { useFileStore } from '../store/useFileStore';
 import { useUIStore } from '../store/useUIStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import FoliarSuccessView from './FoliarSuccessView';
+import OptimizarFileGrid from './OptimizarFileGrid';
 
 import type { ProtectProgress, ProtectResult, ProtectError } from '../workers/pdf-protect.worker';
 
@@ -74,6 +74,7 @@ export default function PdfProtector() {
   const [thumbnails, setThumbnails] = useState<{ pageNum: number; dataUrl: string }[]>([]);
   const [isLoadingThumbnails, setIsLoadingThumbnails] = useState<boolean>(false);
   const [zoomModalImage, setZoomModalImage] = useState<string | null>(null);
+  const [showPreviewModal, setShowPreviewModal] = useState<boolean>(false);
   const controlPanelRef = useRef<HTMLDivElement>(null);
 
   // === CONTRASEÑAS ===
@@ -743,294 +744,148 @@ export default function PdfProtector() {
         </div>
       ) : (
         <div className="w-full flex flex-col gap-6 font-sans mb-6">
-          {/* SECCIÓN 1: VISTA PREVIA (50%) Y PANEL DE 3 CAJAS (50%) */}
-          <div className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col space-y-4 relative overflow-hidden">
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+          {/* Inputs ocultos por slot */}
+          {slots.map((slot, sIdx) => (
+            <input
+              key={slot.id}
+              ref={getSlotInputRef(sIdx)}
+              type="file"
+              accept=".pdf,application/pdf"
+              className="hidden"
+              onChange={(e) => handleSlotFileChange(sIdx, e)}
+            />
+          ))}
 
-            {/* BARRA SUPERIOR DE LA SECCIÓN 1 */}
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800 shrink-0 font-mono text-xs text-zinc-400 font-bold">
-              <div className="flex items-center gap-3">
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block">
-                  {isEs
-                    ? '001 / VISOR INTERACTIVO Y DOCUMENTOS'
-                    : '001 / INTERACTIVE VIEWER & DOCUMENTS'}
-                </span>
-                <div className="hidden sm:block h-3.5 w-px bg-zinc-700" />
-                <span className="text-xs text-zinc-300 font-bold font-sans truncate max-w-[200px] sm:max-w-[400px]">
-                  {activeFile
-                    ? activeFile.name
-                    : isEs
-                      ? 'Sin archivo seleccionado'
-                      : 'No file selected'}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-2 px-3 py-1 bg-zinc-900 border border-zinc-700 rounded-full text-zinc-300 text-[11px] shadow-sm">
-                  <span className="font-bold font-mono text-white">{files.length}</span> / 3{' '}
-                  {isEs ? 'cargados' : 'loaded'}
+          {/* SECCIÓN 001: GRID DE DOCUMENTOS MODELO ORGANIZAR */}
+          <OptimizarFileGrid
+            slots={slots}
+            activeSlotIndex={activeSlotIndex}
+            onSelectSlot={(idx) => setActiveSlotIndex(idx)}
+            onRemoveSlot={handleRemoveSlot}
+            onAddMoreClick={(nextEmptyIdx) => getSlotInputRef(nextEmptyIdx).current?.click()}
+            onDropFiles={(droppedFiles) => {
+              const pdfs = droppedFiles.slice(0, 3);
+              if (pdfs.length === 0) return;
+              if (pdfs.length === 1) {
+                const emptyIdx = slots.findIndex((s) => s.file === null);
+                loadSingleFileIntoSlot(emptyIdx !== -1 ? emptyIdx : activeSlotIndex, pdfs[0]);
+              } else {
+                setSlots((prev) => {
+                  const next = [...prev];
+                  pdfs.forEach((f, idx) => {
+                    if (idx < 3) next[idx] = { ...next[idx], file: f };
+                  });
+                  return next;
+                });
+                setActiveSlotIndex(0);
+                setResults([]);
+                setCompletedResult(null);
+                toast.success(
+                  isEs ? `${pdfs.length} PDF(s) añadido(s)` : `${pdfs.length} PDF(s) added`,
+                );
+              }
+            }}
+            onClearAll={handleRemoveAllFiles}
+            onInspectSlot={(idx) => {
+              setActiveSlotIndex(idx);
+              setShowPreviewModal(true);
+            }}
+            sectionLabel={isEs ? '001 / ARCHIVOS A PROTEGER' : '001 / FILES TO PROTECT'}
+            tipText={
+              isEs
+                ? 'Configura tus contraseñas y permisos granulares debajo para cifrar los documentos con AES-256'
+                : 'Set passwords and granular permissions below to encrypt documents with AES-256'
+            }
+            isEs={isEs}
+            securityBadgeText={isEs ? 'Cifrado AES-256 · 100% Local' : 'AES-256 · 100% Local'}
+            renderCardBadge={() => (
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  userPassword || ownerPassword
+                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                }`}
+              >
+                {userPassword || ownerPassword ? 'AES-256' : isEs ? 'Permisos' : 'Permissions'}
+              </span>
+            )}
+          >
+            {activeFile && (
+              <div className="bg-[#0e0e13] border border-zinc-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 font-mono text-xs">
+                <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                  <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span className="font-bold text-white truncate max-w-[200px] sm:max-w-[320px]">
+                    {activeFile.name}
+                  </span>
+                  <span className="text-zinc-500">({formatFileSize(activeFile.size)})</span>
+                  <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold">
+                    {userPassword
+                      ? isEs
+                        ? 'Clave de apertura activa'
+                        : 'Open pwd active'
+                      : isEs
+                        ? 'Apertura libre'
+                        : 'Open free'}
+                  </span>
+                  {hasAnyRestriction && (
+                    <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
+                      {isEs ? 'Restricciones activas' : 'Restrictions active'}
+                    </span>
+                  )}
                 </div>
-
-                {files.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRemoveAllFiles}
-                    className="text-zinc-500 hover:text-red-400 text-[10px] font-mono transition-colors cursor-pointer flex items-center gap-1 ml-2"
-                    title={isEs ? 'Limpiar todas las cajas' : 'Clear all boxes'}
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span className="hidden sm:inline">{isEs ? 'Limpiar todo' : 'Clear all'}</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-white/10 hover:bg-white/20 border border-white/20 text-white transition-colors cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>
+                    {isEs ? `Vista previa (${totalPages} págs.)` : `Preview (${totalPages} pgs)`}
+                  </span>
+                </button>
               </div>
-            </div>
+            )}
+          </OptimizarFileGrid>
 
-            {/* CONTENEDOR PRINCIPAL SPLIT: IZQUIERDA AL 50% | DERECHA 3 CAJAS */}
-            <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 min-h-[420px] overflow-hidden">
-              {/* ── LADO IZQUIERDO: VISOR COMPACTO A MITAD DE TAMAÑO (50% VISUAL) ── */}
-              <div className="lg:col-span-6 bg-[#0c0c10] rounded-2xl border border-zinc-800 p-4 flex flex-col items-center justify-center relative overflow-hidden shadow-inner min-h-[380px]">
-                {activeFile ? (
-                  <div className="flex flex-col items-center justify-between w-full h-full py-1">
-                    {/* ENCABEZADO INFO DEL VISOR */}
-                    <div className="w-full flex items-center justify-between px-2 pb-2 border-b border-zinc-800/80 text-[11px] font-mono text-zinc-400 shrink-0">
-                      <span className="truncate max-w-[180px] sm:max-w-[220px] text-white font-bold">
-                        {activeFile.name}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span>{formatFileSize(activeFile.size)}</span>
-                        <span className="text-zinc-600">•</span>
-                        <span className="text-zinc-300 font-bold">
-                          {userPassword || ownerPassword
-                            ? isEs
-                              ? 'AES-256'
-                              : 'AES-256'
-                            : isEs
-                              ? 'Sin Cifrado'
-                              : 'Unencrypted'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* LIENZO / VISUALIZADOR DE PÁGINA */}
-                    <div className="relative my-auto bg-white rounded-xl shadow-2xl border border-zinc-400/80 overflow-hidden flex items-center justify-center transition-all duration-300 w-[240px] sm:w-[260px] h-[310px] sm:h-[330px] group">
-                      {isLoadingThumbnails ? (
-                        <div className="flex flex-col items-center justify-center text-zinc-500 gap-2">
-                          <Loader2 className="w-6 h-6 animate-spin text-white" />
-                          <span className="text-[11px] font-mono font-bold text-zinc-400">
-                            {isEs ? 'Generando visor...' : 'Generating viewer...'}
-                          </span>
-                        </div>
-                      ) : thumbnails.find((t) => t.pageNum === previewPageNum) ? (
-                        <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={thumbnails.find((t) => t.pageNum === previewPageNum)?.dataUrl}
-                            alt={`Pág ${previewPageNum}`}
-                            className="w-full h-full object-contain select-none"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setZoomModalImage(
-                                thumbnails.find((t) => t.pageNum === previewPageNum)?.dataUrl ||
-                                  null,
-                              )
-                            }
-                            className="absolute top-2 right-2 p-1.5 bg-black/70 hover:bg-black text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-md"
-                            title={isEs ? 'Ampliar' : 'Zoom'}
-                          >
-                            <Maximize2 className="w-3.5 h-3.5" />
-                          </button>
-                        </>
-                      ) : (
-                        <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 p-4 text-center">
-                          <FileText className="w-8 h-8 text-zinc-400" />
-                          <span className="text-[10px] font-mono">
-                            {isEs ? 'Vista previa no disponible' : 'Preview not available'}
-                          </span>
-                        </div>
-                      )}
-
-                      {totalPages > 0 && (
-                        <div className="absolute bottom-2 right-2 bg-black/80 text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded-full border border-white/20">
-                          #{previewPageNum} / {totalPages}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* CONTROLES COMPACTOS DE PAGINACIÓN */}
-                    {totalPages > 1 && (
-                      <div className="flex items-center gap-3 mt-2 bg-zinc-900 border border-zinc-700/80 px-3 py-1 rounded-full text-xs font-mono text-zinc-300 shadow-md shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewPageNum((p) => Math.max(1, p - 1))}
-                          disabled={previewPageNum <= 1}
-                          className="px-2 py-0.5 hover:text-white disabled:opacity-30 transition-colors font-bold cursor-pointer"
-                          title={isEs ? 'Anterior' : 'Previous'}
-                        >
-                          ◀
-                        </button>
-                        <span className="font-bold text-white text-[11px]">
-                          {previewPageNum} / {totalPages}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewPageNum((p) => Math.min(totalPages, p + 1))}
-                          disabled={previewPageNum >= totalPages}
-                          className="px-2 py-0.5 hover:text-white disabled:opacity-30 transition-colors font-bold cursor-pointer"
-                          title={isEs ? 'Siguiente' : 'Next'}
-                        >
-                          ▶
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-10 gap-3 text-zinc-500 font-mono text-xs">
-                    <FileText className="w-8 h-8 text-zinc-600" />
-                    <span>{isEs ? 'Sin archivo para previsualizar' : 'No file to preview'}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* ── LADO DERECHO: 3 CAJAS INDEPENDIENTES (AISLAMIENTO ESTRICTO) ── */}
-              <div className="lg:col-span-6 flex flex-col justify-between gap-3 h-full">
-                {slots.map((slot, sIdx) => {
-                  const isLoaded = slot.file !== null;
-                  const isActive = isLoaded && sIdx === activeSlotIndex;
-
-                  return (
-                    <div
-                      key={slot.id}
-                      onClick={() => {
-                        if (isLoaded) {
-                          setActiveSlotIndex(sIdx);
-                        } else {
-                          getSlotInputRef(sIdx).current?.click();
-                        }
-                      }}
-                      className={`flex-1 rounded-2xl border-2 transition-all p-3.5 flex items-center justify-between cursor-pointer min-h-[95px] relative group shadow-sm ${
-                        isActive
-                          ? 'bg-zinc-800/80 border-white shadow-white/10'
-                          : isLoaded
-                            ? 'bg-[#121217] border-zinc-700/80 hover:border-zinc-500'
-                            : 'bg-[#0e0e12] border-dashed border-zinc-800 hover:border-zinc-600 hover:bg-[#121218]'
-                      }`}
-                    >
-                      <input
-                        ref={getSlotInputRef(sIdx)}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        className="hidden"
-                        onChange={(e) => handleSlotFileChange(sIdx, e)}
-                      />
-
-                      {isLoaded ? (
-                        <div className="flex items-center justify-between w-full gap-3 font-mono">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className={`p-2.5 rounded-xl border flex-shrink-0 ${
-                                isActive
-                                  ? 'bg-white/20 border-white text-white'
-                                  : 'bg-zinc-800 border-zinc-700 text-zinc-300'
-                              }`}
-                            >
-                              <FileText className="w-5 h-5 text-white" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-bold text-zinc-500 uppercase">
-                                  {isEs ? `Caja ${sIdx + 1}` : `Box ${sIdx + 1}`}
-                                </span>
-                                {isActive && (
-                                  <span className="text-[9px] px-1.5 py-0.2 bg-white/20 text-white rounded border border-white/40 font-bold">
-                                    {isEs ? 'Visualizando' : 'Viewing'}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs font-bold text-white truncate max-w-[180px] sm:max-w-[220px] font-sans">
-                                {slot.file!.name}
-                              </p>
-                              <span className="text-[10px] text-zinc-400">
-                                {formatFileSize(slot.file!.size)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <button
-                              type="button"
-                              onClick={(e) => handleRemoveSlot(sIdx, e)}
-                              className="p-1.5 hover:bg-red-500/20 text-zinc-500 hover:text-red-400 rounded-lg transition-colors cursor-pointer border border-transparent hover:border-red-500/30"
-                              title={isEs ? 'Eliminar de esta caja' : 'Remove from this box'}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between w-full font-mono">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-500 group-hover:text-zinc-300 group-hover:border-zinc-700 transition-colors">
-                              <Plus className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-zinc-400 group-hover:text-zinc-200 transition-colors font-sans">
-                                {isEs ? `+ Cargar PDF ${sIdx + 1}` : `+ Upload PDF ${sIdx + 1}`}
-                              </p>
-                              <span className="text-[10px] text-zinc-600 group-hover:text-zinc-500">
-                                .pdf
-                              </span>
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold text-zinc-600 bg-zinc-900/60 px-2 py-1 rounded border border-zinc-800/80">
-                            {isEs ? 'Disponible' : 'Available'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* SECCIÓN 2: PANEL DE CONTROL DEBAJO A ANCHO COMPLETO */}
+          {/* SECCIÓN 002: PANEL DE CONFIGURACIÓN DE 3 COLUMNAS (MODELO ORGANIZAR) */}
           <div
             ref={controlPanelRef}
-            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5 relative overflow-hidden font-sans"
+            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-6 relative overflow-hidden font-sans"
           >
             <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-            {/* CABECERA PANEL DE CONTROL */}
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+            {/* Cabecera Sección 002 */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
               <div>
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block mb-0.5">
-                  002 / CONFIGURACIÓN Y ACCIÓN
+                <span className="text-[10px] text-zinc-400 font-mono tracking-wider uppercase font-semibold block mb-1">
+                  {isEs ? '002 / CONFIGURACIÓN DE PROTECCIÓN' : '002 / PROTECTION CONFIGURATION'}
                 </span>
-                <h2 className="text-lg font-bold text-white tracking-tight font-sans uppercase">
-                  {isEs ? 'PANEL DE CONTROL' : 'CONTROL PANEL'}
+                <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2 font-sans uppercase">
+                  <Lock className="w-5 h-5 text-white" />
+                  <span>
+                    {isEs ? 'PARÁMETROS DE CIFRADO Y PERMISOS' : 'ENCRYPTION AND PERMISSIONS'}
+                  </span>
                 </h2>
               </div>
-              <div className="p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-white shadow-sm">
-                <Lock className="w-4 h-4 text-white" />
+              <div className="flex items-center gap-2 font-mono text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-full self-start sm:self-auto">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{isEs ? 'Cifrado 100% en RAM local' : '100% Local RAM Encryption'}</span>
               </div>
             </div>
 
-            <div>
-              {/* === CONTRASEÑA DE APERTURA (User Password) === */}
-              <div className="mb-4 bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 shadow-inner">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-white" />
-                    <span className="text-xs sm:text-sm font-bold text-white font-mono uppercase tracking-wide">
-                      {isEs ? 'Contraseña de Apertura' : 'User Password (Open)'}
-                    </span>
-                  </div>
+            {/* 3 COLUMNAS DE CONFIGURACIÓN */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 font-mono">
+              {/* COLUMNA 1: CONTRASEÑAS */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-white" />
+                    {isEs ? '1. CONTRASEÑAS' : '1. PASSWORDS'}
+                  </label>
                   <button
                     type="button"
                     onClick={generateStrongPassword}
-                    className="flex items-center gap-1.5 px-3 py-1 bg-white text-black hover:bg-zinc-200 font-bold rounded-xl text-[11px] font-mono transition-all cursor-pointer shadow-sm"
+                    className="flex items-center gap-1 px-2.5 py-1 bg-white text-black hover:bg-zinc-200 font-bold rounded-lg text-[10px] transition-all cursor-pointer"
                     title={
                       isEs
                         ? 'Generar y copiar contraseña segura aleatoria'
@@ -1038,22 +893,22 @@ export default function PdfProtector() {
                     }
                   >
                     <Sparkles className="w-3 h-3 text-black" />
-                    <span>{isEs ? 'Generar Clave' : 'Generate'}</span>
+                    <span>{isEs ? 'Generar' : 'Generate'}</span>
                   </button>
                 </div>
-                <p className="text-[11px] text-zinc-400 mb-3 font-sans leading-relaxed">
-                  {isEs
-                    ? 'Restringe quién puede abrir y leer el documento. Déjalo en blanco si solo deseas restricciones de permisos.'
-                    : 'Restricts who can open and read the document. Leave blank for permission-only restrictions.'}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                {/* User Password */}
+                <div className="space-y-2">
+                  <span className="text-[10px] font-bold text-zinc-300 uppercase block">
+                    {isEs ? 'Contraseña de Apertura' : 'User Password (Open)'}
+                  </span>
                   <div className="relative">
                     <input
                       type={showUserPassword ? 'text' : 'password'}
                       value={userPassword}
                       onChange={(e) => setUserPassword(e.target.value)}
                       placeholder={isEs ? 'Contraseña de apertura' : 'User password'}
-                      className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors pr-9 font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors pr-9"
                     />
                     <button
                       type="button"
@@ -1071,46 +926,30 @@ export default function PdfProtector() {
                     type={showUserPassword ? 'text' : 'password'}
                     value={confirmUserPassword}
                     onChange={(e) => setConfirmUserPassword(e.target.value)}
-                    placeholder={isEs ? 'Confirmar contraseña' : 'Confirm password'}
-                    className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors font-mono"
+                    placeholder={isEs ? 'Confirmar apertura' : 'Confirm open password'}
+                    className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors"
                   />
-                </div>
-                {userPassword && (
-                  <div className="mt-2.5">
-                    <div className="flex items-center gap-2">
+                  {userPassword && (
+                    <div className="flex items-center gap-2 pt-0.5">
                       <div className="flex-1 bg-zinc-900 rounded-full h-1.5 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${userPwdStrength.color}`}
                           style={{ width: `${(userPwdStrength.score / 4) * 100}%` }}
                         />
                       </div>
-                      <span className="text-[10px] font-mono font-bold text-zinc-300">
+                      <span className="text-[10px] font-bold text-zinc-300">
                         {userPwdStrength.label}
                       </span>
                     </div>
-                    <p className="text-[9px] text-zinc-500 mt-1 font-mono">
-                      {isEs
-                        ? 'Usa 8+ caracteres con mayúsculas, números y símbolos'
-                        : 'Use 8+ chars with uppercase, numbers & symbols'}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* === CONTRASEÑA DE PROPIETARIO (Owner Password) === */}
-              <div className="mb-4 bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 shadow-inner">
-                <div className="flex items-center gap-2 mb-2">
-                  <Shield className="w-4 h-4 text-white" />
-                  <span className="text-xs sm:text-sm font-bold text-white font-mono uppercase tracking-wide">
-                    {isEs ? 'Contraseña de Propietario' : 'Owner Password (Permissions)'}
-                  </span>
+                  )}
                 </div>
-                <p className="text-[11px] text-zinc-400 mb-3 font-sans leading-relaxed">
-                  {isEs
-                    ? 'Contraseña maestra para restringir permisos sin impedir la lectura. Si no se establece, se genera una automáticamente.'
-                    : 'Master password to restrict permissions without blocking reading. Auto-generated if left blank.'}
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                {/* Owner Password */}
+                <div className="space-y-2 pt-2 border-t border-white/10">
+                  <span className="text-[10px] font-bold text-zinc-300 uppercase flex items-center gap-1.5">
+                    <Shield className="w-3 h-3 text-zinc-400" />
+                    {isEs ? 'Contraseña de Propietario' : 'Owner Password'}
+                  </span>
                   <div className="relative">
                     <input
                       type={showOwnerPassword ? 'text' : 'password'}
@@ -1119,7 +958,7 @@ export default function PdfProtector() {
                       placeholder={
                         isEs ? 'Contraseña maestra (opcional)' : 'Owner password (optional)'
                       }
-                      className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors pr-9 font-mono"
+                      className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors pr-9"
                     />
                     <button
                       type="button"
@@ -1137,57 +976,50 @@ export default function PdfProtector() {
                     type={showOwnerPassword ? 'text' : 'password'}
                     value={confirmOwnerPassword}
                     onChange={(e) => setConfirmOwnerPassword(e.target.value)}
-                    placeholder={isEs ? 'Confirmar contraseña' : 'Confirm password'}
-                    className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2.5 px-3.5 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors font-mono"
+                    placeholder={isEs ? 'Confirmar maestra' : 'Confirm owner'}
+                    className="w-full bg-zinc-900 border border-zinc-700 focus:border-white rounded-xl py-2 px-3 text-xs text-white placeholder-zinc-500 focus:outline-none transition-colors"
                   />
                 </div>
               </div>
 
-              {/* === PANEL DE POLÍTICAS DE SEGURIDAD (PERMISOS GRANULARES) === */}
-              <div className="mb-4 bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 shadow-inner">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-white" />
-                    <span className="text-xs sm:text-sm font-bold text-white font-mono uppercase tracking-wide">
-                      {isEs ? 'Políticas de Seguridad' : 'Security Policies'}
-                    </span>
-                  </div>
-                  <div className="flex gap-1.5">
+              {/* COLUMNA 2: POLÍTICAS DE SEGURIDAD */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-white" />
+                    {isEs ? '2. PERMISOS Y POLÍTICAS' : '2. PERMISSIONS'}
+                  </label>
+                  <div className="flex gap-1">
                     <button
+                      type="button"
                       onClick={applyReadOnly}
-                      className="text-[9px] font-bold px-2.5 py-1 rounded-xl bg-zinc-800 text-white border border-zinc-600 hover:bg-zinc-700 transition-all font-mono cursor-pointer shadow-sm"
+                      className="text-[9px] font-bold px-2 py-1 rounded-lg bg-zinc-800 text-white border border-zinc-600 hover:bg-zinc-700 transition-all cursor-pointer"
                     >
                       {isEs ? 'Solo lectura' : 'Read-only'}
                     </button>
                     <button
+                      type="button"
                       onClick={applyMaxProtection}
-                      className="text-[9px] font-bold px-2.5 py-1 rounded-xl bg-zinc-800 text-white border border-zinc-600 hover:bg-zinc-700 transition-all font-mono cursor-pointer shadow-sm"
+                      className="text-[9px] font-bold px-2 py-1 rounded-lg bg-zinc-800 text-white border border-zinc-600 hover:bg-zinc-700 transition-all cursor-pointer"
                     >
-                      {isEs ? 'Máxima protección' : 'Max protection'}
+                      {isEs ? 'Máx. prot.' : 'Max prot.'}
                     </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {/* IMPRESIÓN */}
-                  <div className="bg-zinc-900/80 rounded-xl p-3 border border-white/5">
+                <div className="space-y-2">
+                  {/* Impresión */}
+                  <div className="bg-zinc-900/80 rounded-xl p-2.5 border border-white/5">
                     <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs font-bold text-white">
-                          {isEs ? 'Permitir impresión' : 'Allow printing'}
-                        </p>
-                        <p className="text-[10px] text-zinc-500">
-                          {isEs
-                            ? 'El usuario puede imprimir el documento'
-                            : 'User can print the document'}
-                        </p>
-                      </div>
+                      <span className="text-[11px] font-bold text-white font-sans">
+                        {isEs ? 'Permitir impresión' : 'Allow printing'}
+                      </span>
                       <div
                         onClick={() => {
                           setAllowPrinting(!allowPrinting);
                           if (!allowPrinting) setAllowHighQualityPrint(false);
                         }}
-                        className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowPrinting ? 'bg-white' : 'bg-zinc-700'}`}
+                        className={`w-9 h-5 rounded-full relative transition-all cursor-pointer shrink-0 ${allowPrinting ? 'bg-white' : 'bg-zinc-700'}`}
                       >
                         <div
                           className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowPrinting ? 'left-4' : 'left-0.5'}`}
@@ -1195,42 +1027,33 @@ export default function PdfProtector() {
                       </div>
                     </div>
                     {allowPrinting && (
-                      <div className="mt-2 pl-2 border-l-2 border-white/10">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] text-zinc-400">
-                            {isEs ? 'Alta calidad' : 'High quality'}
-                          </span>
+                      <div className="mt-2 pt-2 border-t border-white/10 flex items-center justify-between">
+                        <span className="text-[10px] text-zinc-400">
+                          {isEs ? 'Impresión alta calidad' : 'High quality print'}
+                        </span>
+                        <div
+                          onClick={() => setAllowHighQualityPrint(!allowHighQualityPrint)}
+                          className={`w-8 h-4 rounded-full relative transition-all cursor-pointer shrink-0 ${allowHighQualityPrint ? 'bg-white' : 'bg-zinc-700'}`}
+                        >
                           <div
-                            onClick={() => setAllowHighQualityPrint(!allowHighQualityPrint)}
-                            className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowHighQualityPrint ? 'bg-white' : 'bg-zinc-700'}`}
-                          >
-                            <div
-                              className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowHighQualityPrint ? 'left-4' : 'left-0.5'}`}
-                            />
-                          </div>
+                            className={`absolute top-0.5 w-3 h-3 rounded-full bg-black transition-all ${allowHighQualityPrint ? 'left-4' : 'left-0.5'}`}
+                          />
                         </div>
                       </div>
                     )}
                   </div>
 
-                  {/* COPIA */}
-                  <div className="bg-zinc-900/80 rounded-xl p-3 border border-white/5 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        {isEs ? 'Permitir copia de texto/imágenes' : 'Allow copying text/images'}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">
-                        {isEs
-                          ? 'Ctrl+C / clic derecho sobre contenido'
-                          : 'Ctrl+C / right-click on content'}
-                      </p>
-                    </div>
+                  {/* Copia */}
+                  <div className="bg-zinc-900/80 rounded-xl p-2.5 border border-white/5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white font-sans">
+                      {isEs ? 'Permitir copia de texto' : 'Allow copying text'}
+                    </span>
                     <div
                       onClick={() => {
                         setAllowCopying(!allowCopying);
                         setAllowExtraction(!allowCopying);
                       }}
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowCopying ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer shrink-0 ${allowCopying ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowCopying ? 'left-4' : 'left-0.5'}`}
@@ -1238,24 +1061,17 @@ export default function PdfProtector() {
                     </div>
                   </div>
 
-                  {/* MODIFICACIÓN */}
-                  <div className="bg-zinc-900/80 rounded-xl p-3 border border-white/5 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        {isEs ? 'Permitir modificación de páginas' : 'Allow page modification'}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">
-                        {isEs
-                          ? 'Rotar, eliminar, insertar páginas'
-                          : 'Rotate, delete, insert pages'}
-                      </p>
-                    </div>
+                  {/* Modificación */}
+                  <div className="bg-zinc-900/80 rounded-xl p-2.5 border border-white/5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white font-sans">
+                      {isEs ? 'Permitir edición de páginas' : 'Allow page edits'}
+                    </span>
                     <div
                       onClick={() => {
                         setAllowModifying(!allowModifying);
                         setAllowAssembly(!allowModifying);
                       }}
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowModifying ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer shrink-0 ${allowModifying ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowModifying ? 'left-4' : 'left-0.5'}`}
@@ -1263,19 +1079,14 @@ export default function PdfProtector() {
                     </div>
                   </div>
 
-                  {/* FORMULARIOS */}
-                  <div className="bg-zinc-900/80 rounded-xl p-3 border border-white/5 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        {isEs ? 'Permitir llenado de formularios' : 'Allow form filling'}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">
-                        {isEs ? 'Campos de formulario interactivos' : 'Interactive form fields'}
-                      </p>
-                    </div>
+                  {/* Formularios */}
+                  <div className="bg-zinc-900/80 rounded-xl p-2.5 border border-white/5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white font-sans">
+                      {isEs ? 'Llenado de formularios' : 'Allow form filling'}
+                    </span>
                     <div
                       onClick={() => setAllowFillingForms(!allowFillingForms)}
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowFillingForms ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer shrink-0 ${allowFillingForms ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowFillingForms ? 'left-4' : 'left-0.5'}`}
@@ -1283,21 +1094,14 @@ export default function PdfProtector() {
                     </div>
                   </div>
 
-                  {/* ANOTACIONES */}
-                  <div className="bg-zinc-900/80 rounded-xl p-3 border border-white/5 flex items-center justify-between sm:col-span-2">
-                    <div>
-                      <p className="text-xs font-bold text-white">
-                        {isEs ? 'Permitir anotaciones/comentarios' : 'Allow annotations/comments'}
-                      </p>
-                      <p className="text-[10px] text-zinc-500">
-                        {isEs
-                          ? 'Resaltar, subrayar, notas adhesivas'
-                          : 'Highlight, underline, sticky notes'}
-                      </p>
-                    </div>
+                  {/* Anotaciones */}
+                  <div className="bg-zinc-900/80 rounded-xl p-2.5 border border-white/5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-white font-sans">
+                      {isEs ? 'Anotaciones / comentarios' : 'Allow annotations'}
+                    </span>
                     <div
                       onClick={() => setAllowAnnotating(!allowAnnotating)}
-                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${allowAnnotating ? 'bg-white' : 'bg-zinc-700'}`}
+                      className={`w-9 h-5 rounded-full relative transition-all cursor-pointer shrink-0 ${allowAnnotating ? 'bg-white' : 'bg-zinc-700'}`}
                     >
                       <div
                         className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${allowAnnotating ? 'left-4' : 'left-0.5'}`}
@@ -1305,166 +1109,266 @@ export default function PdfProtector() {
                     </div>
                   </div>
                 </div>
-
-                {/* Resumen de restricciones activas */}
-                {hasAnyRestriction && (
-                  <div className="mt-3 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5 text-[10px] text-amber-300 font-mono">
-                    <span className="font-bold">
-                      {isEs ? 'Restricciones activas:' : 'Active restrictions:'}
-                    </span>
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {!allowPrinting && (
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
-                          {isEs ? 'Impresión' : 'Print'}
-                        </span>
-                      )}
-                      {!allowCopying && (
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
-                          {isEs ? 'Copia' : 'Copy'}
-                        </span>
-                      )}
-                      {!allowModifying && (
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
-                          {isEs ? 'Edición' : 'Edit'}
-                        </span>
-                      )}
-                      {!allowFillingForms && (
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
-                          {isEs ? 'Formularios' : 'Forms'}
-                        </span>
-                      )}
-                      {!allowAnnotating && (
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
-                          {isEs ? 'Anotaciones' : 'Annotations'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
               </div>
 
-              {/* === OPCIONES AVANZADAS === */}
-              <div className="mb-4 bg-[#121217] border border-zinc-700/80 rounded-2xl p-4 font-sans space-y-3">
-                <div className="flex items-center gap-2 text-[11px] font-bold text-white font-mono tracking-wider border-b border-zinc-800 pb-2 uppercase">
-                  <Settings className="w-3.5 h-3.5 text-white" />
-                  <span>{isEs ? 'OPCIONES AVANZADAS' : 'ADVANCED OPTIONS'}</span>
-                </div>
-
-                <div
-                  onClick={() => setEnableRasterize(!enableRasterize)}
-                  className="flex items-center justify-between p-2.5 bg-zinc-900 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition"
-                >
-                  <div>
-                    <p className="text-[11px] font-bold text-white">
-                      {isEs
-                        ? 'Rasterizar contenido (máxima seguridad)'
-                        : 'Rasterize content (maximum security)'}
-                    </p>
-                    <p className="text-[9px] text-zinc-500 font-mono">
-                      {isEs
-                        ? 'Convierte todo a imagen no editable ni buscable'
-                        : 'Converts all to non-editable, non-searchable image'}
-                    </p>
-                  </div>
-                  <div
-                    className={`w-9 h-5 rounded-full relative transition-all cursor-pointer ${enableRasterize ? 'bg-white' : 'bg-zinc-700'}`}
-                  >
-                    <div
-                      className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${enableRasterize ? 'left-4' : 'left-0.5'}`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-mono text-zinc-400 block mb-1.5">
-                    {isEs ? 'Sufijo del archivo de salida:' : 'Output file suffix:'}
+              {/* COLUMNA 3: SEGURIDAD AVANZADA Y SALIDA */}
+              <div className="bg-zinc-950/70 p-4 rounded-2xl border border-white/10 space-y-4 flex flex-col justify-between md:col-span-2 lg:col-span-1">
+                <div className="space-y-3">
+                  <label className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Settings className="w-3.5 h-3.5 text-white" />
+                    {isEs ? '3. PROTECCIÓN Y SALIDA' : '3. HARDENING & OUTPUT'}
                   </label>
-                  <input
-                    type="text"
-                    value={customSuffix}
-                    onChange={(e) => setCustomSuffix(e.target.value)}
-                    className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] font-mono placeholder-zinc-600 rounded-lg px-3 py-2 focus:outline-none focus:border-white/40 transition"
-                  />
-                </div>
-              </div>
-            </div>
 
-            {/* BARRA DE PROGRESO + BOTÓN */}
-            <div>
-              <AnimatePresence>
-                {isProcessing && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="mb-4 font-mono"
+                  <div
+                    onClick={() => setEnableRasterize(!enableRasterize)}
+                    className="flex items-center justify-between p-3 bg-zinc-900 rounded-xl border border-white/8 cursor-pointer hover:border-white/20 transition"
                   >
-                    <div className="flex justify-between items-center text-xs text-zinc-300 mb-1.5">
-                      <span className="truncate mr-2">{progressMsg}</span>
-                      <span className="font-bold tabular-nums">{progressPercent}%</span>
+                    <div className="pr-2">
+                      <p className="text-[11px] font-bold text-white font-sans">
+                        {isEs ? 'Rasterizar contenido (anti-copia)' : 'Rasterize content'}
+                      </p>
+                      <p className="text-[10px] text-zinc-500">
+                        {isEs
+                          ? 'Convierte a imagen no seleccionable'
+                          : 'Non-editable, non-searchable image'}
+                      </p>
                     </div>
-                    <div className="w-full bg-zinc-900 rounded-full h-2.5 overflow-hidden border border-white/10">
-                      <motion.div
-                        className="bg-gradient-to-r from-zinc-300 via-white to-zinc-400 h-full rounded-full"
-                        initial={{ width: 0 }}
-                        animate={{ width: `${progressPercent}%` }}
-                        transition={{ ease: 'easeInOut', duration: 0.3 }}
+                    <div
+                      className={`w-9 h-5 rounded-full relative transition-all shrink-0 ${enableRasterize ? 'bg-white' : 'bg-zinc-700'}`}
+                    >
+                      <div
+                        className={`absolute top-0.5 w-4 h-4 rounded-full bg-black transition-all ${enableRasterize ? 'left-4' : 'left-0.5'}`}
                       />
                     </div>
-                    {totalFilesCount > 1 && (
-                      <p className="text-[9px] text-zinc-500 mt-1 text-center">
-                        {isEs
-                          ? `Archivo ${currentFileIndex} de ${totalFilesCount}`
-                          : `File ${currentFileIndex} of ${totalFilesCount}`}
-                      </p>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  </div>
 
-              <div className="space-y-3 pt-2">
-                <button
-                  onClick={executeProtect}
-                  disabled={isProcessing || files.length === 0}
-                  className="w-full py-4 bg-white hover:bg-zinc-200 text-black font-extrabold rounded-2xl transition-all shadow-[0_0_20px_rgba(255,255,255,0.2)] flex items-center justify-center gap-2 font-sans text-sm sm:text-base uppercase tracking-wide cursor-pointer hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-black" />
-                      <span>{isEs ? 'Cifrando...' : 'Encrypting...'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4 text-black" />
-                      <span>
-                        {isEs
-                          ? files.length > 1
-                            ? `Proteger ${files.length} archivos`
-                            : 'Proteger PDF'
-                          : files.length > 1
-                            ? `Protect ${files.length} files`
-                            : 'Protect PDF'}
+                  <div>
+                    <label className="text-[10px] text-zinc-400 block mb-1.5">
+                      {isEs ? 'Sufijo del archivo de salida:' : 'Output file suffix:'}
+                    </label>
+                    <input
+                      type="text"
+                      value={customSuffix}
+                      onChange={(e) => setCustomSuffix(e.target.value)}
+                      className="w-full bg-zinc-900 border border-white/15 text-white text-[11px] placeholder-zinc-600 rounded-lg px-3 py-2 focus:outline-none focus:border-white/40 transition"
+                    />
+                    <p className="text-[10px] text-zinc-500 mt-1 truncate">
+                      {activeFile?.name?.replace(/\.[^/.]+$/, '') ?? 'archivo'}
+                      {customSuffix}.pdf
+                    </p>
+                  </div>
+
+                  {hasAnyRestriction && (
+                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 text-[10px] text-amber-300">
+                      <span className="font-bold block mb-1">
+                        {isEs ? 'Restricciones bloqueadas:' : 'Blocked permissions:'}
                       </span>
-                    </>
+                      <div className="flex flex-wrap gap-1">
+                        {!allowPrinting && (
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
+                            {isEs ? 'Impresión' : 'Print'}
+                          </span>
+                        )}
+                        {!allowCopying && (
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
+                            {isEs ? 'Copia' : 'Copy'}
+                          </span>
+                        )}
+                        {!allowModifying && (
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
+                            {isEs ? 'Edición' : 'Edit'}
+                          </span>
+                        )}
+                        {!allowFillingForms && (
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
+                            {isEs ? 'Formularios' : 'Forms'}
+                          </span>
+                        )}
+                        {!allowAnnotating && (
+                          <span className="px-1.5 py-0.5 bg-amber-500/20 rounded">
+                            {isEs ? 'Anotaciones' : 'Annotations'}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   )}
-                </button>
-              </div>
+                </div>
 
-              {/* INDICADOR WEB WORKER */}
-              <div className="pt-3 mt-4 border-t border-zinc-800 flex items-center justify-between font-mono text-xs text-zinc-400">
-                <span className="flex items-center gap-1.5 text-[11px]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  {isEs ? 'Web Worker Activo' : 'Web Worker Active'}
-                </span>
-                <span className="flex items-center gap-1 text-white">
-                  <Database className="w-3 h-3" />
-                  {isEs ? '100% Local' : '100% Local'}
-                </span>
+                <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>{isEs ? 'Estándar AES-256' : 'AES-256 Standard'}</span>
+                  <span className="text-white font-bold">
+                    {files.length} {isEs ? 'archivo(s)' : 'file(s)'}
+                  </span>
+                </div>
               </div>
             </div>
+
+            {/* BARRA DE PROGRESO */}
+            <AnimatePresence>
+              {isProcessing && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="font-mono"
+                >
+                  <div className="flex justify-between items-center text-xs text-zinc-300 mb-1.5">
+                    <span className="truncate mr-2">{progressMsg}</span>
+                    <span className="font-bold tabular-nums">{progressPercent}%</span>
+                  </div>
+                  <div className="w-full bg-zinc-900 rounded-full h-2.5 overflow-hidden border border-white/10">
+                    <motion.div
+                      className="bg-gradient-to-r from-zinc-300 via-white to-zinc-400 h-full rounded-full"
+                      initial={{ width: 0 }}
+                      animate={{ width: `${progressPercent}%` }}
+                      transition={{ ease: 'easeInOut', duration: 0.3 }}
+                    />
+                  </div>
+                  {totalFilesCount > 1 && (
+                    <p className="text-[9px] text-zinc-500 mt-1 text-center">
+                      {isEs
+                        ? `Archivo ${currentFileIndex} de ${totalFilesCount}`
+                        : `File ${currentFileIndex} of ${totalFilesCount}`}
+                    </p>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* BOTÓN PRINCIPAL ANCHO COMPLETO */}
+            <button
+              onClick={executeProtect}
+              disabled={isProcessing || files.length === 0}
+              className="w-full py-4 bg-white hover:bg-zinc-200 text-black font-bold rounded-xl transition-all shadow-xl flex items-center justify-center gap-2 font-sans text-base cursor-pointer disabled:opacity-40"
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin text-black" />
+                  <span>{isEs ? 'Cifrando...' : 'Encrypting...'}</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="w-5 h-5 text-black" />
+                  <span>
+                    {isEs
+                      ? files.length > 1
+                        ? `Proteger ${files.length} archivos PDF`
+                        : 'Proteger PDF'
+                      : files.length > 1
+                        ? `Protect ${files.length} PDF files`
+                        : 'Protect PDF'}
+                  </span>
+                </>
+              )}
+            </button>
           </div>
         </div>
       )}
+
+      {/* MODAL DE VISTA PREVIA DEL DOCUMENTO */}
+      <AnimatePresence>
+        {showPreviewModal && activeFile && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+            onClick={() => setShowPreviewModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.96, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-3xl max-h-[90vh] bg-[#121217] border border-zinc-700 rounded-2xl overflow-hidden shadow-2xl flex flex-col font-mono"
+            >
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/70">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-white shrink-0" />
+                  <span className="text-xs font-bold text-white truncate max-w-[240px] sm:max-w-[380px]">
+                    {activeFile.name}
+                  </span>
+                  <span className="text-[10px] text-zinc-400">
+                    ({formatFileSize(activeFile.size)})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPreviewModal(false)}
+                  className="p-1.5 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-auto p-5 bg-[#0a0a0d] flex flex-col items-center justify-center gap-4">
+                <div className="relative bg-white rounded-xl shadow-2xl border border-zinc-400/80 overflow-hidden flex items-center justify-center max-w-[360px] min-h-[380px] group">
+                  {isLoadingThumbnails ? (
+                    <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 p-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-zinc-700" />
+                      <span className="text-[11px] font-bold">
+                        {isEs ? 'Generando visor...' : 'Generating viewer...'}
+                      </span>
+                    </div>
+                  ) : thumbnails.find((t) => t.pageNum === previewPageNum) ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={thumbnails.find((t) => t.pageNum === previewPageNum)?.dataUrl}
+                        alt={`Pág ${previewPageNum}`}
+                        className="max-h-[420px] w-auto object-contain select-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomModalImage(
+                            thumbnails.find((t) => t.pageNum === previewPageNum)?.dataUrl || null,
+                          )
+                        }
+                        className="absolute top-2 right-2 p-1.5 bg-black/70 hover:bg-black text-white rounded-lg opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shadow-md"
+                        title={isEs ? 'Ampliar' : 'Zoom'}
+                      >
+                        <Maximize2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-zinc-500 gap-2 p-8 text-center">
+                      <FileText className="w-8 h-8 text-zinc-400" />
+                      <span className="text-[11px]">
+                        {isEs ? 'Vista previa no disponible' : 'Preview not available'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-3 bg-zinc-900 border border-zinc-700/80 px-4 py-1.5 rounded-full text-xs text-zinc-300 shadow-md">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPageNum((p) => Math.max(1, p - 1))}
+                      disabled={previewPageNum <= 1}
+                      className="px-2 py-0.5 hover:text-white disabled:opacity-30 font-bold cursor-pointer"
+                    >
+                      ◀
+                    </button>
+                    <span className="font-bold text-white text-[11px]">
+                      {previewPageNum} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPageNum((p) => Math.min(totalPages, p + 1))}
+                      disabled={previewPageNum >= totalPages}
+                      className="px-2 py-0.5 hover:text-white disabled:opacity-30 font-bold cursor-pointer"
+                    >
+                      ▶
+                    </button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* MODAL DE ZOOM DE MINIATURA */}
       {zoomModalImage && (

@@ -49,6 +49,7 @@ if (typeof (globalThis as any).document === 'undefined') {
 
   (globalThis as any).document = {
     baseURI: typeof self !== 'undefined' && self.location ? self.location.href : '',
+    URL: typeof self !== 'undefined' && self.location ? self.location.href : '',
     documentElement: {
       getElementsByTagName: () => [dummyElement],
       style: dummyStyle,

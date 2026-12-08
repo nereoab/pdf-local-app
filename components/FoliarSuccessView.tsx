@@ -24,6 +24,9 @@ import {
   Monitor,
   Smartphone,
   ArrowRight,
+  ChevronDown,
+  Scissors,
+  Link2,
 } from 'lucide-react';
 import {
   WhatsAppIcon,
@@ -33,14 +36,14 @@ import {
   GmailIcon,
   QrBrandIcon,
   SystemShareBrandIcon,
-  CopyFileBrandIcon,
 } from '@/components/ShareBrandIcons';
 import { AnimatedCheckmark, triggerLuxuryConfetti } from '@/components/ui/AnimatedSuccessCheck';
 import { useLanguage } from '@/context/LanguageContext';
 import { useFileStore } from '@/store/useFileStore';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import { trackToolEvent } from '@/lib/analytics';
+import { getUrlForLanguage } from '@/lib/routes-config';
 import { createShareLink, generateShareId, buildShareUrl } from '@/lib/share-service';
 import {
   requestDriveAccessToken,
@@ -68,6 +71,12 @@ export interface FoliarSuccessViewProps {
   fallbackUrl?: string;
   metricBadge?: React.ReactNode;
   extraActions?: React.ReactNode;
+  engineBadge?: string;
+  isCloudEngine?: boolean;
+  pageCountLabel?: string;
+  extraFileActions?: React.ReactNode;
+  telemetryFooter?: React.ReactNode;
+  currentToolId?: string;
 }
 
 export default function FoliarSuccessView({
@@ -84,10 +93,17 @@ export default function FoliarSuccessView({
   fallbackUrl,
   metricBadge,
   extraActions,
+  engineBadge,
+  isCloudEngine = false,
+  pageCountLabel,
+  extraFileActions,
+  telemetryFooter,
+  currentToolId,
 }: FoliarSuccessViewProps) {
   const { lang } = useLanguage();
   const isEs = lang === 'es';
   const router = useRouter();
+  const pathname = usePathname();
   const setGlobalFile = useFileStore((s) => s.setGlobalFile);
 
   // Estados interactivos
@@ -98,7 +114,13 @@ export default function FoliarSuccessView({
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const shareMenuRef = useRef<HTMLDivElement>(null);
+  const hasInitializedSuccessRef = useRef(false);
+
+  const MAX_TEMP_SHARE_BYTES = 50 * 1024 * 1024;
+  const isOverShareLimit = (completedResult.rawBlob?.size ?? 0) >= MAX_TEMP_SHARE_BYTES;
 
   // ID determinístico y enlace oficial instantáneo (0ms)
   const [shareId] = useState<string>(() => generateShareId());
@@ -154,36 +176,68 @@ export default function FoliarSuccessView({
     [completedResult.rawBlob, activeFilename, shareId, toolName, isEs, instantShareUrl],
   );
 
-  // Disparar confetti inicial y arrancar subida en background de inmediato
+  // Disparar confetti y analítica una sola vez; no subir archivo en background salvo acción explícita
   useEffect(() => {
+    if (hasInitializedSuccessRef.current) return;
+    hasInitializedSuccessRef.current = true;
     try {
       triggerLuxuryConfetti();
       trackToolEvent(toolName || 'pdf_tool', 'tool_completed', { filename: activeFilename });
     } catch {
       // no-op si no está disponible
     }
-    ensureUploadStarted();
-  }, [ensureUploadStarted, toolName, activeFilename]);
+  }, [toolName, activeFilename]);
 
-  // Recuperar enlace de descarga oficial de PDFBlack garantizando subida activa
+  // Cerrar menú desplegable de compartir al hacer clic fuera o pulsar Escape
+  useEffect(() => {
+    if (!showShareMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (shareMenuRef.current && !shareMenuRef.current.contains(e.target as Node)) {
+        setShowShareMenu(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowShareMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showShareMenu]);
+
+  // Recuperar enlace de descarga oficial de PDFBlack bajo demanda
   const getOrCreateShareLink = async (channel: string = 'compartir'): Promise<string> => {
     if (uploadStatus === 'ready') return shareUrl;
 
+    if (isOverShareLimit) {
+      toast.error(
+        isEs
+          ? 'Los enlaces temporales de 24 h admiten archivos menores a 50 MB. Usa Descargar, Guardar en Drive o Más Apps.'
+          : 'Temporary 24 h share links support files under 50 MB. Use Download, Save to Drive, or More Apps.',
+        { duration: 6000 },
+      );
+      throw new Error('File exceeds 50 MB temporary share limit');
+    }
+
     const toastId = toast.loading(
       isEs
-        ? `Sincronizando archivo seguro en la nube para ${channel}...`
-        : `Securing file in cloud for ${channel}...`,
+        ? `Preparando enlace temporal (24 h) para ${channel}...`
+        : `Preparing temporary 24 h link for ${channel}...`,
     );
 
     try {
       const confirmedUrl = await ensureUploadStarted(uploadStatus === 'error');
       toast.dismiss(toastId);
       return confirmedUrl;
-    } catch {
+    } catch (err) {
+      const customMsg = err instanceof Error ? err.message : '';
       toast.error(
-        isEs
-          ? `No se pudo preparar el enlace para ${channel}. Haz clic para reintentar.`
-          : `Could not prepare link for ${channel}. Click to retry.`,
+        customMsg ||
+          (isEs
+            ? `No se pudo preparar el enlace para ${channel}. Haz clic para reintentar.`
+            : `Could not prepare link for ${channel}. Click to retry.`),
         { id: toastId },
       );
       throw new Error('Upload not ready');
@@ -295,12 +349,22 @@ export default function FoliarSuccessView({
     }
   };
 
-  // 3. Compartir en WhatsApp - Abrir selector Web vs Escritorio
+  // 3. Compartir en WhatsApp - Abrir selector Web vs Escritorio (sube solo al elegir WhatsApp)
   const handleShareWhatsApp = () => {
+    if (isOverShareLimit) {
+      toast.error(
+        isEs
+          ? 'Los enlaces web de WhatsApp admiten archivos menores a 50 MB. Usa Descargar, Guardar en Drive o Más Apps.'
+          : 'WhatsApp web links support files under 50 MB. Use Download, Save to Drive, or More Apps.',
+        { duration: 6000 },
+      );
+      return;
+    }
+    setShowShareMenu(false);
     setShowWhatsAppModal(true);
     if (uploadStatus === 'error') {
       ensureUploadStarted(true).catch(() => {});
-    } else {
+    } else if (uploadStatus === 'idle') {
       ensureUploadStarted().catch(() => {});
     }
   };
@@ -588,22 +652,50 @@ export default function FoliarSuccessView({
     }
   };
 
-  const chainTools = [
+  const activeRouteRef = `${pathname || ''} ${fallbackUrl || ''}`.toLowerCase();
+  const allChainTools = [
     {
       id: 'comprimir',
+      match: ['comprimir', 'compress'],
       name: isEs ? 'Comprimir PDF' : 'Compress PDF',
       icon: Zap,
-      path: '/optimizar/comprimir',
+      path: getUrlForLanguage('/optimizar/comprimir', lang),
     },
-    { id: 'firma', name: isEs ? 'Firmar PDF' : 'Sign PDF', icon: PenTool, path: '/editar/firma' },
+    {
+      id: 'firma',
+      match: ['firmar', 'firma', 'sign'],
+      name: isEs ? 'Firmar PDF' : 'Sign PDF',
+      icon: PenTool,
+      path: getUrlForLanguage('/editar/firmar', lang),
+    },
     {
       id: 'proteger',
+      match: ['proteger', 'protect'],
       name: isEs ? 'Proteger' : 'Protect',
       icon: Lock,
-      path: '/optimizar/proteger',
+      path: getUrlForLanguage('/optimizar/proteger', lang),
     },
-    { id: 'unir', name: isEs ? 'Unir PDF' : 'Merge PDF', icon: Layers, path: '/organizar/unir' },
+    {
+      id: 'dividir',
+      match: ['dividir', 'split'],
+      name: isEs ? 'Dividir PDF' : 'Split PDF',
+      icon: Scissors,
+      path: getUrlForLanguage('/organizar/dividir', lang),
+    },
+    {
+      id: 'unir',
+      match: ['unir', 'merge'],
+      name: isEs ? 'Unir PDF' : 'Merge PDF',
+      icon: Layers,
+      path: getUrlForLanguage('/organizar/unir', lang),
+    },
   ];
+  const chainTools = allChainTools
+    .filter((tool) => {
+      if (currentToolId && tool.id === currentToolId) return false;
+      return !tool.match.some((kw) => activeRouteRef.includes(kw));
+    })
+    .slice(0, 4);
 
   return (
     <motion.div
@@ -630,7 +722,13 @@ export default function FoliarSuccessView({
                 </span>
                 <span className="flex items-center gap-1 px-2.5 py-0.5 bg-zinc-900 border border-zinc-700 rounded-full text-zinc-300 text-[10px] font-mono">
                   <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                  {isEs ? '100% Local & Privado' : '100% Local & Private'}
+                  {isCloudEngine
+                    ? isEs
+                      ? 'Procesamiento Cloud'
+                      : 'Cloud Processing'
+                    : isEs
+                      ? '100% Local & Privado'
+                      : '100% Local & Private'}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg md:text-xl font-extrabold text-white tracking-tight uppercase">
@@ -721,7 +819,9 @@ export default function FoliarSuccessView({
                   {!metricBadge && completedResult.fileSize && (
                     <span>• {completedResult.fileSize}</span>
                   )}
-                  {numberedCount !== undefined && totalPages !== undefined ? (
+                  {pageCountLabel ? (
+                    <span className="text-zinc-300">• {pageCountLabel}</span>
+                  ) : numberedCount !== undefined && totalPages !== undefined ? (
                     <span className="text-zinc-300">
                       • {numberedCount} {isEs ? 'de' : 'of'} {totalPages} {isEs ? 'págs' : 'pages'}
                     </span>
@@ -739,7 +839,7 @@ export default function FoliarSuccessView({
             </div>
 
             {/* Acciones directas integradas del archivo */}
-            <div className="flex items-center gap-2 pt-2.5 border-t border-zinc-800/60">
+            <div className="flex items-center flex-wrap gap-2 pt-2.5 border-t border-zinc-800/60">
               {(() => {
                 const lower = activeFilename.toLowerCase();
                 const isNonViewableOfficeOrArchive =
@@ -762,29 +862,11 @@ export default function FoliarSuccessView({
                   </button>
                 );
               })()}
-              <button
-                onClick={handleCopyShareLink}
-                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white rounded-xl text-xs font-mono border border-zinc-700 hover:border-zinc-500 transition-all cursor-pointer shadow-sm"
-              >
-                {copiedFile ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-[#FAF6EE]" />
-                )}
-                <span>
-                  {copiedFile
-                    ? isEs
-                      ? '¡Copiado!'
-                      : 'Copied!'
-                    : isEs
-                      ? 'Copiar Enlace'
-                      : 'Copy Link'}
-                </span>
-              </button>
+              {extraFileActions}
             </div>
           </div>
 
-          {/* LADO DERECHO: WIDGET DASHBOARD TELEMETRÍA (GEMINI 4 ARGON) */}
+          {/* LADO DERECHO: WIDGET DASHBOARD TELEMETRÍA */}
           {metricBadge && (
             <div className="lg:col-span-6 xl:col-span-5 bg-gradient-to-br from-[#121715] via-[#0e1311] to-[#0a0d10] border border-emerald-500/25 rounded-2xl p-4 flex flex-col justify-between shadow-inner space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-emerald-500/15">
@@ -792,12 +874,16 @@ export default function FoliarSuccessView({
                   <Zap className="w-3.5 h-3.5 text-emerald-400" />
                   {isEs ? 'Telemetría de Ahorro' : 'Savings Telemetry'}
                 </span>
-                <span className="text-[9px] font-mono text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded font-bold">
-                  Gemini 4 Argon
+                <span className="text-[9px] font-mono text-emerald-400/80 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded font-bold whitespace-nowrap">
+                  {engineBadge || (isEs ? 'Motor Local RAM' : 'Local RAM Engine')}
                 </span>
               </div>
 
               <div className="flex-1 flex items-center">{metricBadge}</div>
+
+              {telemetryFooter && (
+                <div className="pt-2 border-t border-emerald-500/15">{telemetryFooter}</div>
+              )}
             </div>
           )}
         </div>
@@ -855,204 +941,237 @@ export default function FoliarSuccessView({
           {/* ── ACCIONES ADICIONALES (OPCIONAL: WORD / COPIAR TEXTO) ── */}
           {extraActions && <div className="pt-2 border-t border-zinc-800/80">{extraActions}</div>}
 
-          {/* ── B) BOTONES PARA COMPARTIR EL ARCHIVO (MISMO PROTAGONISMO) ── */}
-          <div className="space-y-3 pt-2 border-t border-zinc-800/80">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-bold text-white flex items-center gap-1.5 uppercase tracking-wider font-sans">
+          {/* ── B) BARRA COMPACTA DE COMPARTIR Y GUARDAR (BAJO DEMANDA) ── */}
+          <div ref={shareMenuRef} className="space-y-2.5 pt-2 border-t border-zinc-800/80">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-stretch">
+              {/* 1. Botón desplegable Compartir archivo */}
+              <button
+                type="button"
+                onClick={() => setShowShareMenu((v) => !v)}
+                aria-expanded={showShareMenu}
+                className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono font-semibold transition-all cursor-pointer shadow-sm border ${
+                  showShareMenu
+                    ? 'bg-zinc-800 text-white border-[#E8DFCF]/60'
+                    : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white border-zinc-700 hover:border-zinc-500'
+                }`}
+              >
                 <Share2 className="w-3.5 h-3.5 text-[#FAF6EE]" />
-                {isEs
-                  ? 'COMPARTIR ARCHIVO AL INSTANTE (100% PRIVADO)'
-                  : 'INSTANT SHARE (100% PRIVATE)'}
-              </span>
+                <span>{isEs ? 'Compartir archivo' : 'Share file'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${showShareMenu ? 'rotate-180' : ''}`}
+                />
+              </button>
 
-              {uploadStatus === 'uploading' && (
-                <span className="inline-flex items-center gap-1.5 text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-full font-mono">
-                  <Loader2 className="w-3 h-3 animate-spin text-amber-400" />
-                  <span>{isEs ? 'Sincronizando enlace seguro...' : 'Securing cloud link...'}</span>
+              {/* 2. Guardar directo en Google Drive */}
+              <button
+                type="button"
+                onClick={handleShareGoogleDrive}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700 hover:border-amber-500/50 rounded-xl text-xs font-mono font-semibold transition-all cursor-pointer shadow-sm"
+              >
+                <GoogleDriveIcon className="w-4 h-4 flex-shrink-0" />
+                <span>{isEs ? 'Guardar en Drive' : 'Save to Drive'}</span>
+              </button>
+
+              {/* 3. Generar / Copiar enlace temporal bajo demanda */}
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                disabled={uploadStatus === 'uploading'}
+                className="flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-white border border-zinc-700 hover:border-[#E8DFCF]/60 rounded-xl text-xs font-mono font-semibold transition-all cursor-pointer shadow-sm disabled:opacity-60"
+              >
+                {uploadStatus === 'uploading' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                ) : copiedFile ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5 text-[#FAF6EE]" />
+                )}
+                <span className="truncate">
+                  {uploadStatus === 'uploading'
+                    ? isEs
+                      ? 'Generando enlace...'
+                      : 'Generating link...'
+                    : copiedFile
+                      ? isEs
+                        ? '¡Enlace copiado!'
+                        : 'Link copied!'
+                      : uploadStatus === 'ready'
+                        ? isEs
+                          ? 'Copiar enlace (24 h)'
+                          : 'Copy link (24 h)'
+                        : isEs
+                          ? 'Generar enlace privado'
+                          : 'Generate private link'}
                 </span>
-              )}
-              {uploadStatus === 'ready' && (
-                <span className="inline-flex items-center gap-1.5 text-[10px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-mono">
-                  <Check className="w-3 h-3 text-emerald-400" />
-                  <span>{isEs ? 'Enlace verificado y listo' : 'Verified link ready'}</span>
-                </span>
-              )}
-              {uploadStatus === 'error' && (
-                <button
-                  onClick={() => ensureUploadStarted(true)}
-                  className="inline-flex items-center gap-1.5 text-[10px] text-rose-300 bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 px-2.5 py-0.5 rounded-full font-mono transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3 text-rose-400" />
-                  <span>{isEs ? 'Reintentar sincronización' : 'Retry cloud sync'}</span>
-                </button>
-              )}
+              </button>
             </div>
 
-            {/* FILA COMPACTA DE 8 BOTONES DE COMPARTIR */}
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 sm:gap-2">
-              {/* 1. WhatsApp Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleShareWhatsApp}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#15241b] hover:to-[#0c1810] border border-emerald-500/40 hover:border-emerald-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <WhatsAppIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(37,211,102,0.4)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-emerald-300 block font-sans truncate">
-                    WhatsApp
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Chat' : 'Chat'}
-                  </span>
-                </div>
-              </motion.button>
+            {/* Cajón desplegable inline (sin clipping dentro de overflow-hidden) */}
+            <AnimatePresence>
+              {showShareMenu && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-2.5 bg-black/50 border border-zinc-800 rounded-2xl font-sans">
+                    <button
+                      type="button"
+                      onClick={handleShareWhatsApp}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-emerald-500/15 border border-zinc-800 hover:border-emerald-500/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <WhatsAppIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">WhatsApp</span>
+                        <span className="text-[9px] font-mono text-zinc-500 block">
+                          {isOverShareLimit ? '< 50 MB' : 'Chat'}
+                        </span>
+                      </div>
+                    </button>
 
-              {/* 2. Telegram Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleShareTelegram}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#13222d] hover:to-[#0b151d] border border-sky-500/40 hover:border-sky-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <TelegramIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(34,158,217,0.4)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-sky-300 block font-sans truncate">
-                    Telegram
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Canal' : 'Channel'}
-                  </span>
-                </div>
-              </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        handleShareTelegram();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-sky-500/15 border border-zinc-800 hover:border-sky-500/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <TelegramIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">Telegram</span>
+                        <span className="text-[9px] font-mono text-zinc-500 block">
+                          {isOverShareLimit ? '< 50 MB' : isEs ? 'Canal' : 'Channel'}
+                        </span>
+                      </div>
+                    </button>
 
-              {/* 3. Google Drive Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleShareGoogleDrive}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#232014] hover:to-[#141209] border border-amber-500/40 hover:border-amber-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <GoogleDriveIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(255,186,0,0.35)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-amber-300 block font-sans truncate">
-                    Drive
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Nube' : 'Cloud'}
-                  </span>
-                </div>
-              </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        handleShareEmail();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-rose-500/15 border border-zinc-800 hover:border-rose-500/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <GmailIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">Gmail</span>
+                        <span className="text-[9px] font-mono text-zinc-500 block">
+                          {isOverShareLimit ? '< 50 MB' : isEs ? 'Correo' : 'Email'}
+                        </span>
+                      </div>
+                    </button>
 
-              {/* 4. Facebook Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleShareFacebook}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#141a29] hover:to-[#0a101b] border border-blue-500/40 hover:border-blue-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <FacebookIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(24,119,242,0.4)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-blue-300 block font-sans truncate">
-                    Facebook
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Feed' : 'Feed'}
-                  </span>
-                </div>
-              </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        if (isOverShareLimit) {
+                          toast.error(
+                            isEs
+                              ? 'El código QR usa enlace temporal (< 50 MB). Para archivos grandes usa Más Apps o Descargar.'
+                              : 'QR transfer requires a temporary link (< 50 MB). Use More Apps or Download for large files.',
+                            { duration: 6000 },
+                          );
+                          return;
+                        }
+                        setShowQRModal(true);
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-[#FAF6EE]/10 border border-zinc-800 hover:border-[#E8DFCF]/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <QrBrandIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">
+                          {isEs ? 'Código QR' : 'QR Code'}
+                        </span>
+                        <span className="text-[9px] font-mono text-zinc-500 block">
+                          {isOverShareLimit ? '< 50 MB' : isEs ? 'Móvil' : 'Mobile'}
+                        </span>
+                      </div>
+                    </button>
 
-              {/* 5. Código QR Móvil */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={() => setShowQRModal(true)}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#262420] hover:to-[#171614] border border-[#E8DFCF]/40 hover:border-[#FAF6EE] rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <QrBrandIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(250,246,238,0.3)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-[#FAF6EE] block font-sans truncate">
-                    {isEs ? 'Código QR' : 'QR Code'}
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Móvil' : 'Mobile'}
-                  </span>
-                </div>
-              </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        handleShareFacebook();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-blue-500/15 border border-zinc-800 hover:border-blue-500/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <FacebookIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">Facebook</span>
+                        <span className="text-[9px] font-mono text-zinc-500 block">
+                          {isOverShareLimit ? '< 50 MB' : 'Feed'}
+                        </span>
+                      </div>
+                    </button>
 
-              {/* 6. Correo / Gmail Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleShareEmail}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#251818] hover:to-[#160c0c] border border-rose-500/40 hover:border-rose-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <GmailIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(234,67,53,0.35)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-rose-300 block font-sans truncate">
-                    Gmail
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Correo' : 'Email'}
-                  </span>
-                </div>
-              </motion.button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareMenu(false);
+                        handleNativeShare();
+                      }}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-zinc-900/90 hover:bg-purple-500/15 border border-zinc-800 hover:border-purple-500/40 text-left text-xs text-zinc-200 hover:text-white transition-all cursor-pointer"
+                    >
+                      <SystemShareBrandIcon className="w-4 h-4 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold block truncate">
+                          {isEs ? 'Más Apps' : 'More Apps'}
+                        </span>
+                        <span className="text-[9px] font-mono text-emerald-400 block">
+                          {isEs ? 'Directo' : 'Direct'}
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
-              {/* 7. Más Apps (AirDrop / Compartir Sistema) */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleNativeShare}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#211628] hover:to-[#120b17] border border-purple-500/40 hover:border-purple-400 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  <SystemShareBrandIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(168,85,247,0.4)]" />
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-purple-300 block font-sans truncate">
-                    {isEs ? 'Más Apps' : 'More Apps'}
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-zinc-300 font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Sistema' : 'System'}
-                  </span>
-                </div>
-              </motion.button>
-
-              {/* 8. Copiar Enlace Oficial */}
-              <motion.button
-                whileHover={{ scale: 1.04, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={handleCopyShareLink}
-                className="bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] hover:from-[#1f2027] hover:to-[#111216] border border-zinc-600 hover:border-[#E8DFCF]/50 rounded-xl p-2 sm:p-2.5 flex flex-col items-center justify-center gap-1 transition-all text-center cursor-pointer group shadow-sm min-w-0"
-              >
-                <div className="flex items-center justify-center transition-transform group-hover:scale-110">
-                  {copiedFile ? (
-                    <Check className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400" />
-                  ) : (
-                    <CopyFileBrandIcon className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-[0_2px_8px_rgba(148,163,184,0.3)]" />
-                  )}
-                </div>
-                <div className="w-full text-center overflow-hidden">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-white group-hover:text-[#FAF6EE] block font-sans truncate">
-                    {copiedFile ? (isEs ? '¡Copiado!' : 'Copied!') : isEs ? 'Copiar' : 'Copy'}
-                  </span>
-                  <span className="text-[8px] sm:text-[9px] text-zinc-400 group-hover:text-[#FAF6EE] font-mono block leading-none truncate mt-0.5">
-                    {isEs ? 'Enlace' : 'Link'}
-                  </span>
-                </div>
-              </motion.button>
+            {/* Nota discreta de privacidad / estado */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400 px-0.5">
+              {uploadStatus === 'uploading' ? (
+                <span className="inline-flex items-center gap-1.5 text-amber-300">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {isEs
+                    ? 'Subiendo copia cifrada temporal (24 h)...'
+                    : 'Uploading temporary 24 h link...'}
+                </span>
+              ) : uploadStatus === 'ready' ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-400">
+                  <Check className="w-3 h-3" />
+                  {isEs
+                    ? 'Enlace temporal (24 h) listo para compartir'
+                    : 'Temporary 24 h link ready'}
+                </span>
+              ) : uploadStatus === 'error' ? (
+                <button
+                  type="button"
+                  onClick={() => ensureUploadStarted(true).catch(() => {})}
+                  className="inline-flex items-center gap-1.5 text-rose-400 hover:text-rose-300 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  {isEs ? 'Error al generar enlace. Reintentar' : 'Link failed. Retry'}
+                </button>
+              ) : isOverShareLimit ? (
+                <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                  <ShieldCheck className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                  {isEs
+                    ? 'Archivo > 50 MB: sin subida en nube; usa Descargar, Drive o Compartir → Más Apps.'
+                    : 'File > 50 MB: zero cloud upload; use Download, Drive, or Share → More Apps.'}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                  <ShieldCheck className="w-3 h-3 text-emerald-400 flex-shrink-0" />
+                  {isEs
+                    ? 'Sin subidas automáticas: el enlace temporal (24 h) solo se crea si decides compartirlo.'
+                    : 'No background upload: a temporary 24 h link is only created if you choose to share.'}
+                </span>
+              )}
             </div>
           </div>
         </div>

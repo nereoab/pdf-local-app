@@ -11,10 +11,8 @@
  * 6. Cancelación reactiva instantánea mediante mensajes { type: 'cancel' }.
  */
 
-import * as pdfjsLib from 'pdfjs-dist';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.1.200/pdf.worker.min.mjs';
+import './worker-document-polyfill';
+import { destroyPdfDocument, loadLocalPdfjsDocument } from '../lib/pdfjs-client';
 
 // ============================================================
 // INTERFACES Y TIPOS
@@ -255,10 +253,9 @@ async function extractPages(
   const allFonts = new Set<string>();
   let totalImageCount = 0;
 
-  const pdfDoc = await pdfjsLib.getDocument({
-    data: new Uint8Array(fileBuffer.slice(0)),
+  const pdfDoc = await loadLocalPdfjsDocument(new Uint8Array(fileBuffer.slice(0)), {
     stopAtErrors: false,
-  }).promise;
+  });
 
   const totalPages = pdfDoc.numPages;
 
@@ -347,7 +344,10 @@ async function extractPages(
       let renderedImageData: ImageData | undefined;
       if (options?.enableVisualDiff !== false) {
         try {
-          const canvas = new OffscreenCanvas(viewport.width, viewport.height);
+          const canvas = new OffscreenCanvas(
+            Math.max(1, Math.ceil(viewport.width)),
+            Math.max(1, Math.ceil(viewport.height)),
+          );
           const ctx = canvas.getContext('2d');
           if (ctx) {
             await page.render({
@@ -388,10 +388,7 @@ async function extractPages(
     }
   }
 
-  try {
-    pdfDoc.cleanup();
-    (pdfDoc as any).destroy?.();
-  } catch {}
+  await destroyPdfDocument(pdfDoc);
 
   return {
     pages,

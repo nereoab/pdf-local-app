@@ -48,6 +48,13 @@ export async function createShareLink(
   const prebuiltShareUrl = buildShareUrl(shareId);
 
   const fileSize = fileOrBlob.size || 0;
+  const MAX_TEMP_SHARE_BYTES = 50 * 1024 * 1024;
+  if (fileSize >= MAX_TEMP_SHARE_BYTES) {
+    throw new Error(
+      'Los enlaces temporales de 24 h admiten archivos menores a 50 MB. Usa Descargar PDF, Guardar en Drive o Más Apps.',
+    );
+  }
+
   // Timeout adaptativo: mínimo 2.5 min (150s), hasta 5 min (300s) para PDFs pesados
   const timeoutMs = Math.min(300000, Math.max(150000, Math.ceil(fileSize / 15000) * 1000));
 
@@ -104,18 +111,20 @@ export async function createShareLink(
     }
   };
 
-  // 1. Primer intento por el servidor
-  let result = await attemptServerUpload();
+  // 1. Subir por API solo archivos <= 20 MB; entre 20 y 50 MB ir directo a Storage para evitar timeouts
+  if (fileSize <= 20 * 1024 * 1024) {
+    let result = await attemptServerUpload();
 
-  // 2. Reintento automático en caso de glitch de red transitorio
-  if (!result) {
-    console.log('[ShareService] Reintentando subida a /api/share...');
-    await new Promise((r) => setTimeout(r, 1200));
-    result = await attemptServerUpload();
-  }
+    // 2. Reintento automático en caso de glitch de red transitorio
+    if (!result) {
+      console.log('[ShareService] Reintentando subida a /api/share...');
+      await new Promise((r) => setTimeout(r, 1200));
+      result = await attemptServerUpload();
+    }
 
-  if (result) {
-    return result;
+    if (result) {
+      return result;
+    }
   }
 
   // 3. Fallback de alta resiliencia: Subida directa cliente-a-Firebase Storage si la API de Cloud Run falla

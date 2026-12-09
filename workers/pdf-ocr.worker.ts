@@ -1,8 +1,18 @@
-import { PDFDocument, StandardFonts, rgb, PDFFont } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, degrees, PDFFont } from 'pdf-lib';
+import {
+  OcrWordBox,
+  calculateOtsuThreshold,
+  extractWordsFromTesseractOutput,
+  mergeOcrPageTexts,
+  parseOcrPageRange,
+  sanitizeWinAnsiWord,
+  visualOcrBoxToNativePdf,
+} from '@/lib/pdf-ocr-helpers';
+import { computeCappedViewportScale, destroyPdfDocument } from '@/lib/pdfjs-client';
 
-// Polyfill global de document para Web Workers: evita excepciones cuando pdfjs-dist procesa soft-masks, shading o patrones
-if (typeof (globalThis as any).document === 'undefined') {
-  (globalThis as any).document = {
+// Polyfill de document para Web Workers (requerido por pdfjs-dist cuando procesa patrones/soft-masks)
+if (typeof (globalThis as { document?: unknown }).document === 'undefined') {
+  (globalThis as { document?: unknown }).document = {
     createElement: (tag: string) => {
       if (tag === 'canvas') {
         return new OffscreenCanvas(1, 1);
@@ -35,13 +45,16 @@ class WorkerCanvasFactory {
     const context = canvas.getContext('2d');
     return { canvas, context };
   }
-  reset(canvasAndContext: any, width: number, height: number) {
+  reset(canvasAndContext: { canvas?: OffscreenCanvas | null }, width: number, height: number) {
     if (canvasAndContext?.canvas) {
       canvasAndContext.canvas.width = Math.max(1, Math.floor(width));
       canvasAndContext.canvas.height = Math.max(1, Math.floor(height));
     }
   }
-  destroy(canvasAndContext: any) {
+  destroy(canvasAndContext: {
+    canvas?: OffscreenCanvas | null;
+    context?: OffscreenCanvasRenderingContext2D | null;
+  }) {
     if (canvasAndContext) {
       if (canvasAndContext.canvas) {
         canvasAndContext.canvas.width = 0;
@@ -53,72 +66,22 @@ class WorkerCanvasFactory {
   }
 }
 
-function sanitizeWordForFont(font: PDFFont, text: string): string {
-  if (!text) return '';
+function encodeWinAnsiWord(font: PDFFont, text: string): string {
+  const preCleaned = sanitizeWinAnsiWord(text);
+  if (!preCleaned) return '';
   let result = '';
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
+  for (let i = 0; i < preCleaned.length; i++) {
+    const char = preCleaned[i];
     try {
       font.encodeText(char);
       result += char;
     } catch {
-      if (char === '“' || char === '”') result += '"';
-      else if (char === '‘' || char === '’') result += "'";
-      else if (char === '–' || char === '—') result += '-';
-      else if (char === '…') result += '...';
-      else result += ' ';
+      result += ' ';
     }
   }
   return result.trim().replace(/\s+/g, ' ');
 }
 
-// ── ALGORITMO OTSU: Cálculo del umbral óptimo de binarización que minimiza la varianza intra-clase ──
-function calculateOtsuThreshold(grays: Uint8Array): number {
-  const total = grays.length;
-  if (total === 0) return 128;
-
-  const histogram = new Int32Array(256);
-  for (let i = 0; i < total; i++) {
-    histogram[grays[i]]++;
-  }
-
-  let sumTotal = 0;
-  for (let i = 0; i < 256; i++) {
-    sumTotal += i * histogram[i];
-  }
-
-  let sumBackground = 0;
-  let weightBackground = 0;
-  let maxVariance = 0;
-  let optimalThreshold = 128;
-
-  for (let t = 0; t < 256; t++) {
-    weightBackground += histogram[t];
-    if (weightBackground === 0) continue;
-
-    const weightForeground = total - weightBackground;
-    if (weightForeground === 0) break;
-
-    sumBackground += t * histogram[t];
-    const meanBackground = sumBackground / weightBackground;
-    const meanForeground = (sumTotal - sumBackground) / weightForeground;
-
-    const betweenClassVariance =
-      weightBackground *
-      weightForeground *
-      (meanBackground - meanForeground) *
-      (meanBackground - meanForeground);
-
-    if (betweenClassVariance > maxVariance) {
-      maxVariance = betweenClassVariance;
-      optimalThreshold = t;
-    }
-  }
-
-  return optimalThreshold;
-}
-
-// ── PREPROCESAMIENTO ENTERPRISE: Binarización Otsu adaptativa y purificación de sombras ──
 function applyOtsuAdaptiveBinarization(
   ctx: OffscreenCanvasRenderingContext2D,
   width: number,
@@ -129,27 +92,23 @@ function applyOtsuAdaptiveBinarization(
   const totalPixels = width * height;
   const grays = new Uint8Array(totalPixels);
 
-  // Conversión a escala de grises con ponderación ITU-R BT.601
   for (let i = 0, j = 0; i < d.length; i += 4, j++) {
     grays[j] = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
   }
 
   const threshold = calculateOtsuThreshold(grays);
-
-  // Zona de transición adaptativa para conservar caracteres finos, tildes y comas sin erosionar
   const highCut = Math.min(250, threshold + 18);
   const lowCut = Math.max(5, threshold - 18);
-  const spread = highCut - lowCut;
+  const spread = Math.max(1, highCut - lowCut);
 
   for (let i = 0, j = 0; i < d.length; i += 4, j++) {
     const val = grays[j];
     let finalVal: number;
     if (val >= highCut) {
-      finalVal = 255; // Fondo blanco puro
+      finalVal = 255;
     } else if (val <= lowCut) {
-      finalVal = 0; // Trazo negro nítido
+      finalVal = 0;
     } else {
-      // Suavizado en escala de grises para conservar antialiasing
       finalVal = Math.round(((val - lowCut) / spread) * 255);
     }
     d[i] = finalVal;
@@ -160,33 +119,33 @@ function applyOtsuAdaptiveBinarization(
   ctx.putImageData(imgData, 0, 0);
 }
 
-// ── AUTO-DESKEW ENTERPRISE: Detección y corrección de inclinación angular (-5° a +5°) ──
 function detectAndCorrectDeskew(
   srcCanvas: OffscreenCanvas,
   width: number,
   height: number,
 ): { angle: number; correctedCanvas: OffscreenCanvas } {
   try {
-    // Reducir muestra a resolución de análisis rápido (máx 500x700)
     const sampleScale = Math.min(1.0, 600 / Math.max(width, height));
     const sw = Math.max(100, Math.floor(width * sampleScale));
     const sh = Math.max(100, Math.floor(height * sampleScale));
 
     const sampleCanvas = new OffscreenCanvas(sw, sh);
-    const sampleCtx = sampleCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    const sampleCtx = sampleCanvas.getContext('2d');
+    if (!sampleCtx) return { angle: 0, correctedCanvas: srcCanvas };
     sampleCtx.drawImage(srcCanvas, 0, 0, sw, sh);
 
     const sData = sampleCtx.getImageData(0, 0, sw, sh);
     const sd = sData.data;
     const binGrid = new Uint8Array(sw * sh);
 
-    // Muestreo rápido a binario inverso (1 = trazo oscuro de texto)
     for (let i = 0, j = 0; i < sd.length; i += 4, j++) {
       const lum = 0.299 * sd[i] + 0.587 * sd[i + 1] + 0.114 * sd[i + 2];
       binGrid[j] = lum < 160 ? 1 : 0;
     }
 
-    // Evaluar varianza del perfil de proyección horizontal para ángulos entre -4.5° y +4.5°
+    sampleCanvas.width = 0;
+    sampleCanvas.height = 0;
+
     const testAngles = [
       -4.5, -4.0, -3.5, -3.0, -2.5, -2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5,
       4.0, 4.5,
@@ -194,15 +153,14 @@ function detectAndCorrectDeskew(
 
     let maxVariance = -1;
     let bestAngle = 0;
-
     const yStart = Math.floor(sh * 0.15);
     const yEnd = Math.floor(sh * 0.85);
     const xMid = Math.floor(sw / 2);
 
-    for (const angle of testAngles) {
+    const scoreAngle = (angle: number): number => {
       const rad = (angle * Math.PI) / 180;
       const tan = Math.tan(rad);
-      const rowCounts = new Float64Array(yEnd - yStart);
+      const rowCounts = new Float64Array(Math.max(1, yEnd - yStart));
       let totalSum = 0;
 
       for (let y = yStart; y < yEnd; y++) {
@@ -211,8 +169,8 @@ function detectAndCorrectDeskew(
         for (let x = 0; x < sw; x += 2) {
           const dy = Math.round((x - xMid) * tan);
           const sampleY = y + dy;
-          if (sampleY >= 0 && sampleY < sh) {
-            if (binGrid[sampleY * sw + x] === 1) count++;
+          if (sampleY >= 0 && sampleY < sh && binGrid[sampleY * sw + x] === 1) {
+            count++;
           }
         }
         rowCounts[rowIndex] = count;
@@ -225,64 +183,40 @@ function detectAndCorrectDeskew(
         const diff = rowCounts[r] - mean;
         variance += diff * diff;
       }
+      return variance;
+    };
 
-      if (variance > maxVariance) {
-        maxVariance = variance;
+    for (const angle of testAngles) {
+      const v = scoreAngle(angle);
+      if (v > maxVariance) {
+        maxVariance = v;
         bestAngle = angle;
       }
     }
 
-    // Si el ángulo óptimo es mínimo (< 0.5°), no rotar para evitar distorsiones
     if (Math.abs(bestAngle) < 0.5) {
       return { angle: 0, correctedCanvas: srcCanvas };
     }
 
-    // Refinar en micro-pasos de 0.2° alrededor del mejor ángulo
     let refinedAngle = bestAngle;
     let refinedMaxVar = maxVariance;
     for (const delta of [-0.4, -0.2, 0.2, 0.4]) {
-      const angle = bestAngle + delta;
-      const rad = (angle * Math.PI) / 180;
-      const tan = Math.tan(rad);
-      let totalSum = 0;
-      const rowCounts = new Float64Array(yEnd - yStart);
-
-      for (let y = yStart; y < yEnd; y++) {
-        let count = 0;
-        const rowIndex = y - yStart;
-        for (let x = 0; x < sw; x += 2) {
-          const dy = Math.round((x - xMid) * tan);
-          const sampleY = y + dy;
-          if (sampleY >= 0 && sampleY < sh) {
-            if (binGrid[sampleY * sw + x] === 1) count++;
-          }
-        }
-        rowCounts[rowIndex] = count;
-        totalSum += count;
-      }
-
-      const mean = totalSum / rowCounts.length;
-      let variance = 0;
-      for (let r = 0; r < rowCounts.length; r++) {
-        const diff = rowCounts[r] - mean;
-        variance += diff * diff;
-      }
-
-      if (variance > refinedMaxVar) {
-        refinedMaxVar = variance;
-        refinedAngle = angle;
+      const candidate = bestAngle + delta;
+      const v = scoreAngle(candidate);
+      if (v > refinedMaxVar) {
+        refinedMaxVar = v;
+        refinedAngle = candidate;
       }
     }
 
-    // Aplicar rotación geométrica correctiva sobre un nuevo canvas Offscreen
     const correctedCanvas = new OffscreenCanvas(width, height);
-    const cCtx = correctedCanvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+    const cCtx = correctedCanvas.getContext('2d');
+    if (!cCtx) return { angle: 0, correctedCanvas: srcCanvas };
+
     cCtx.fillStyle = '#ffffff';
     cCtx.fillRect(0, 0, width, height);
-
     cCtx.save();
     cCtx.translate(width / 2, height / 2);
-    // Girar en sentido opuesto al skew detectado para alinear renglones
     cCtx.rotate((-refinedAngle * Math.PI) / 180);
     cCtx.drawImage(srcCanvas, -width / 2, -height / 2);
     cCtx.restore();
@@ -293,48 +227,65 @@ function detectAndCorrectDeskew(
   }
 }
 
-function drawWordsOnPage(
-  page: any,
-  words: { text: string; rect: { left: number; top: number; right: number; bottom: number } }[],
-  font: PDFFont,
-  pageH: number,
-  scaleX: number,
-  scaleY: number,
-  effectiveOpacity: number,
-) {
+function drawWordsOnPage(params: {
+  page: any;
+  words: OcrWordBox[];
+  font: PDFFont;
+  canvasW: number;
+  canvasH: number;
+  effectiveOpacity: number;
+  isReplacedPage: boolean;
+}) {
+  const { page, words, font, canvasW, canvasH, effectiveOpacity, isReplacedPage } = params;
+
+  const { width: pageW, height: pageH } = page.getSize();
+  const pageRotation = isReplacedPage ? 0 : (((page.getRotation()?.angle || 0) % 360) + 360) % 360;
+
+  let cropBox = { x: 0, y: 0, width: pageW, height: pageH };
+  if (!isReplacedPage) {
+    try {
+      const rawCrop = page.getCropBox?.();
+      if (rawCrop && rawCrop.width > 0 && rawCrop.height > 0) {
+        cropBox = rawCrop;
+      }
+    } catch {
+      // fallback to MediaBox
+    }
+  }
+
   for (const w of words) {
-    if (!w.text?.trim()) continue;
-    const rect = w.rect;
-    if (!rect) continue;
-    const { left, top: topC, right, bottom } = rect;
-    if (left === 0 && topC === 0 && right === 0 && bottom === 0) continue;
+    if (!w.text?.trim() || !w.rect) continue;
+    const { left, top, right, bottom } = w.rect;
+    if (right <= left || bottom <= top) continue;
 
-    const wordBoxWidth = Math.max(1, (right - left) * scaleX);
-    const wordBoxHeight = Math.max(4, (bottom - topC) * scaleY);
+    const cleanWord = encodeWinAnsiWord(font, w.text);
+    if (!cleanWord) continue;
 
-    const x = Math.max(0, left * scaleX);
-    const pdfBottom = pageH - bottom * scaleY;
-    const y = Math.max(0, pdfBottom + wordBoxHeight * 0.15);
-
-    const cleanWord = sanitizeWordForFont(font, w.text);
-    if (!cleanWord || cleanWord.length === 0) continue;
+    const mapped = visualOcrBoxToNativePdf({
+      rect: { left, top, right, bottom },
+      canvasW,
+      canvasH,
+      cropBox,
+      pageRotationDeg: pageRotation,
+    });
 
     const widthAtSize1 = font.widthOfTextAtSize(cleanWord, 1);
-    let fontSize = wordBoxHeight * 0.88;
-    if (widthAtSize1 > 0 && wordBoxWidth > 0) {
-      const targetFontSize = wordBoxWidth / widthAtSize1;
-      fontSize = Math.max(4, Math.min(wordBoxHeight * 1.25, targetFontSize));
+    let fontSize = mapped.boxHeightPt * 0.88;
+    if (widthAtSize1 > 0 && mapped.boxWidthPt > 0) {
+      const targetFontSize = mapped.boxWidthPt / widthAtSize1;
+      fontSize = Math.max(4, Math.min(mapped.boxHeightPt * 1.25, targetFontSize));
     }
     fontSize = Math.max(4, Math.min(72, fontSize));
 
     try {
       page.drawText(cleanWord, {
-        x,
-        y,
+        x: mapped.x,
+        y: mapped.y,
         size: fontSize,
         font,
         color: rgb(0, 0, 0),
         opacity: effectiveOpacity,
+        ...(mapped.rotateDeg !== 0 ? { rotate: degrees(mapped.rotateDeg) } : {}),
       });
     } catch {
       /* skip character encoding exception */
@@ -354,15 +305,33 @@ export interface OcrWorkerOptions {
   numericMode: boolean;
   enhanceContrast: boolean;
   autoDeskew?: boolean;
+  manualRotations?: Record<number, number>;
   metaTitle?: string;
   metaAuthor?: string;
   metaSubject?: string;
   pdfPassword?: string;
   ocrEngine?: 'tesseract' | 'paddleocr';
+  langUi?: 'es' | 'en';
 }
 
 export type OcrWorkerResult =
-  | { type: 'progress'; percent: number; message: string; currentPage?: number }
+  | {
+      type: 'progress';
+      percent: number;
+      message: string;
+      currentPage?: number;
+      fallbackToTesseract?: boolean;
+    }
+  | {
+      type: 'page_complete';
+      pageNum: number;
+      text: string;
+      words: OcrWordBox[];
+      confidence: number;
+      deskewAngle: number;
+      canvasW: number;
+      canvasH: number;
+    }
   | {
       type: 'success';
       outputBuffer: ArrayBuffer;
@@ -381,39 +350,25 @@ export type OcrWorkerResult =
     }
   | { type: 'error'; message: string };
 
-function parsePageRange(raw: string, total: number): Set<number> {
-  const selected = new Set<number>();
-  const parts = raw.split(',');
-  parts.forEach((part) => {
-    const t = part.trim();
-    if (t.includes('-')) {
-      const [s, e] = t.split('-').map(Number);
-      if (!isNaN(s) && !isNaN(e)) {
-        for (let i = Math.min(s, e); i <= Math.max(s, e); i++) {
-          if (i >= 1 && i <= total) selected.add(i);
-        }
-      }
-    } else {
-      const n = Number(t);
-      if (!isNaN(n) && n >= 1 && n <= total) selected.add(n);
-    }
-  });
-  return selected;
-}
-
 self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
   const opts = e.data;
   const post = (msg: OcrWorkerResult) => self.postMessage(msg);
   const startTime = Date.now();
+  const isEs = opts.langUi !== 'en';
+
+  let pdfjsDoc: any = null;
+  let tessWorker: any = null;
+  let paddleService: any = null;
 
   try {
     post({
       type: 'progress',
       percent: 2,
-      message: 'Iniciando motor OCR Enterprise v5.0 en WebAssembly...',
+      message: isEs
+        ? 'Iniciando motor OCR Enterprise v5.1 en WebAssembly...'
+        : 'Starting Enterprise OCR v5.1 WebAssembly engine...',
     });
 
-    // Carga de PDF.js en el Web Worker con soporte cMaps y JBIG2 WASM
     const origin = typeof self !== 'undefined' && self.location?.origin ? self.location.origin : '';
     const pdfjsLib = await import('pdfjs-dist');
     pdfjsLib.GlobalWorkerOptions.workerSrc = origin
@@ -422,7 +377,11 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
 
     const pdfjsData = new Uint8Array(opts.pdfBuffer.slice(0));
 
-    post({ type: 'progress', percent: 6, message: 'Analizando estructura vectorial del PDF...' });
+    post({
+      type: 'progress',
+      percent: 5,
+      message: isEs ? 'Analizando estructura del PDF...' : 'Analyzing PDF structure...',
+    });
 
     const loadParams: Record<string, unknown> = {
       data: pdfjsData,
@@ -436,7 +395,7 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
       loadParams.password = opts.pdfPassword;
     }
 
-    const pdfjsDoc = await pdfjsLib.getDocument(loadParams).promise;
+    pdfjsDoc = await pdfjsLib.getDocument(loadParams).promise;
     const totalPagesActual: number = pdfjsDoc.numPages;
 
     const targetPages =
@@ -446,18 +405,31 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
             for (let i = 1; i <= totalPagesActual; i++) s.add(i);
             return s;
           })()
-        : parsePageRange(opts.customPageRange, totalPagesActual);
+        : parseOcrPageRange(opts.customPageRange, totalPagesActual);
 
-    let paddleService: any = null;
-    let tessWorker: any = null;
+    if (targetPages.size === 0) {
+      throw new Error(
+        isEs
+          ? 'No hay páginas válidas seleccionadas en el rango indicado.'
+          : 'No valid pages selected in the specified range.',
+      );
+    }
+
+    let actualEngine: 'tesseract' | 'paddleocr' = 'tesseract';
 
     if (opts.ocrEngine === 'paddleocr') {
       post({
         type: 'progress',
-        percent: 12,
-        message: 'Cargando red neuronal profunda PaddleOCR (ONNX Web)...',
+        percent: 9,
+        message: isEs
+          ? 'Cargando red neuronal PaddleOCR (ONNX WebAssembly)...'
+          : 'Loading PaddleOCR neural network (ONNX WebAssembly)...',
       });
       try {
+        const ort = await import('onnxruntime-web');
+        ort.env.wasm.wasmPaths = origin ? `${origin}/ort/` : '/ort/';
+        ort.env.wasm.numThreads = 1;
+
         const {
           PaddleOcrService,
           V5_LATIN_MOBILE_MODEL,
@@ -467,11 +439,12 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
           V5_CYRILLIC_MOBILE_MODEL,
         } = await import('ppu-paddle-ocr/web');
 
+        const baseLang = (opts.ocrLang || 'spa').split('+')[0];
         let modelPreset = V5_LATIN_MOBILE_MODEL;
-        if (opts.ocrLang === 'chi_sim') modelPreset = V5_MOBILE_MODEL;
-        else if (opts.ocrLang === 'jpn') modelPreset = V3_JAPANESE_MOBILE_MODEL;
-        else if (opts.ocrLang === 'ara') modelPreset = V5_ARABIC_MOBILE_MODEL;
-        else if (opts.ocrLang === 'rus') modelPreset = V5_CYRILLIC_MOBILE_MODEL;
+        if (baseLang === 'chi_sim') modelPreset = V5_MOBILE_MODEL;
+        else if (baseLang === 'jpn') modelPreset = V3_JAPANESE_MOBILE_MODEL;
+        else if (baseLang === 'ara') modelPreset = V5_ARABIC_MOBILE_MODEL;
+        else if (baseLang === 'rus') modelPreset = V5_CYRILLIC_MOBILE_MODEL;
 
         paddleService = new PaddleOcrService({
           model: modelPreset,
@@ -481,31 +454,54 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
           },
         });
         await paddleService.initialize();
+        actualEngine = 'paddleocr';
       } catch (errPaddle) {
         console.warn('Fallback a Tesseract tras fallo de inicialización en PaddleOCR:', errPaddle);
         paddleService = null;
+        post({
+          type: 'progress',
+          percent: 10,
+          fallbackToTesseract: true,
+          message: isEs
+            ? 'PaddleOCR no disponible aquí; cambiando automáticamente a Tesseract LSTM...'
+            : 'PaddleOCR unavailable here; switching automatically to Tesseract LSTM...',
+        });
       }
     }
 
     if (!paddleService) {
+      const langCode = opts.ocrLang || 'spa';
       post({
         type: 'progress',
-        percent: 12,
-        message: `Cargando red neuronal LSTM para idioma (${opts.ocrLang || 'spa'})...`,
+        percent: 10,
+        message: isEs
+          ? `Descargando modelo LSTM (${langCode})...`
+          : `Loading LSTM model (${langCode})...`,
       });
 
       const { createWorker } = await import('tesseract.js');
-      const langCode = opts.ocrLang || 'spa';
+      const logger = (m: { status?: string; progress?: number }) => {
+        if (m.status === 'loading language traineddata' && typeof m.progress === 'number') {
+          const p = 10 + Math.round(m.progress * 7);
+          post({
+            type: 'progress',
+            percent: p,
+            message: isEs
+              ? `Cargando diccionario OCR (${langCode}): ${Math.round(m.progress * 100)}%...`
+              : `Loading OCR dictionary (${langCode}): ${Math.round(m.progress * 100)}%...`,
+          });
+        }
+      };
+
       try {
         tessWorker = await createWorker(langCode, 1, {
           workerBlobURL: true,
+          logger,
         });
-      } catch (err1) {
-        console.warn('Fallback a worker estándar de Tesseract...', err1);
-        tessWorker = await createWorker(langCode, 1);
+      } catch {
+        tessWorker = await createWorker(langCode, 1, { logger });
       }
 
-      // Si está activado el modo numérico / financiero, configuramos parámetros especializados
       if (opts.numericMode) {
         try {
           await tessWorker.setParameters({
@@ -515,103 +511,113 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
           console.warn('No se pudo fijar whitelist numérico:', paramErr);
         }
       }
+      actualEngine = 'tesseract';
     }
 
     post({
       type: 'progress',
       percent: 18,
-      message: `Motor ${paddleService ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5'} listo. Iniciando pipeline...`,
+      message:
+        actualEngine === 'paddleocr'
+          ? isEs
+            ? 'Motor PaddleOCR AI listo. Analizando páginas...'
+            : 'PaddleOCR AI ready. Scanning pages...'
+          : isEs
+            ? 'Motor Tesseract v5 listo. Analizando páginas...'
+            : 'Tesseract v5 ready. Scanning pages...',
     });
 
     interface PageResult {
       pageNum: number;
       ocrText: string;
-      words: {
-        text: string;
-        rect: { left: number; top: number; right: number; bottom: number };
-        confidence: number;
-      }[];
+      words: OcrWordBox[];
       canvasW: number;
       canvasH: number;
       pdfW: number;
       pdfH: number;
-      imageDataUrl: string;
       jpegBytes?: Uint8Array;
       deskewAngle: number;
+      manualRotDeg: number;
     }
 
     const pageResults: PageResult[] = [];
-    let fullTextAccumulator = '';
+    const pageTextsMap: Record<number, string> = {};
     const jsonResults: object[] = [];
     const totalCount = targetPages.size;
     let processedCount = 0;
     let totalConfidenceSum = 0;
     let totalWordCount = 0;
     let deskewedCount = 0;
+    const canvasFactory = new WorkerCanvasFactory();
 
     for (let i = 0; i < totalPagesActual; i++) {
       const pageNum = i + 1;
       if (!targetPages.has(pageNum)) continue;
 
       processedCount++;
-      const pct = 18 + Math.round((processedCount / totalCount) * 58);
+      const pct = 18 + Math.round(((processedCount - 1) / totalCount) * 60);
       post({
         type: 'progress',
         percent: pct,
-        message: `Pág. ${pageNum}/${totalPagesActual}: Renderizando en escala 2.0x...`,
+        message: isEs
+          ? `Pág. ${pageNum}/${totalPagesActual}: Renderizando en alta nitidez...`
+          : `Pg. ${pageNum}/${totalPagesActual}: Rendering high-res scan...`,
         currentPage: pageNum,
       });
 
-      // Renderizar página a resolución optimizada (2x scale para máxima nitidez OCR)
       const pdfjsPage = await pdfjsDoc.getPage(pageNum);
-      const viewport = pdfjsPage.getViewport({ scale: 2.0 });
+      const manualRotDeg = (((opts.manualRotations?.[pageNum] || 0) % 360) + 360) % 360;
+      const baseRotate = pdfjsPage.rotate || 0;
+      const baseVp = pdfjsPage.getViewport({
+        scale: 1,
+        rotation: baseRotate + manualRotDeg,
+      });
 
-      let canvas = new OffscreenCanvas(Math.floor(viewport.width), Math.floor(viewport.height));
-      const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
+      // Escala 2.2x limitada a 3400px para máxima precisión sin agotar RAM en planos grandes
+      const ocrRenderScale = computeCappedViewportScale(baseVp.width, baseVp.height, 2.2, 3400);
+      const viewport = pdfjsPage.getViewport({
+        scale: ocrRenderScale,
+        rotation: baseRotate + manualRotDeg,
+      });
+
+      let canvas = new OffscreenCanvas(
+        Math.max(1, Math.floor(viewport.width)),
+        Math.max(1, Math.floor(viewport.height)),
+      );
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context unavailable in worker.');
+
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       await pdfjsPage.render({
         canvasContext: ctx as any,
         viewport,
-        canvasFactory: new WorkerCanvasFactory(),
+        canvasFactory,
       } as any).promise;
 
-      // 1. AUTO-DESKEW (Corrección de inclinación si está habilitada)
       let deskewAngle = 0;
       if (opts.autoDeskew !== false) {
         const deskewRes = detectAndCorrectDeskew(canvas, canvas.width, canvas.height);
         deskewAngle = deskewRes.angle;
         if (Math.abs(deskewAngle) >= 0.5) {
+          canvas.width = 0;
+          canvas.height = 0;
           canvas = deskewRes.correctedCanvas;
           deskewedCount++;
-          post({
-            type: 'progress',
-            percent: pct,
-            message: `Pág. ${pageNum}: Inclinación corregida (${deskewAngle > 0 ? '+' : ''}${deskewAngle.toFixed(1)}°)...`,
-            currentPage: pageNum,
-          });
         }
       }
 
-      // 2. PREPROCESAMIENTO OTSU (Purificación de fondos y sombras)
       if (opts.enhanceContrast) {
-        const cCtx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
-        applyOtsuAdaptiveBinarization(cCtx, canvas.width, canvas.height);
+        const cCtx = canvas.getContext('2d');
+        if (cCtx) applyOtsuAdaptiveBinarization(cCtx, canvas.width, canvas.height);
       }
 
-      // 3. Generar imagen JPEG con calidad 0.89 (alta nitidez tipográfica 100% preservada)
-      const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.89 });
+      const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 });
       const arrayBuf = await blob.arrayBuffer();
       const uint8 = new Uint8Array(arrayBuf);
 
-      interface OcrItem {
-        text: string;
-        rect: { left: number; top: number; right: number; bottom: number };
-        confidence: number;
-      }
-
-      const extractedItems: OcrItem[] = [];
+      let extractedItems: OcrWordBox[] = [];
       let pageText = '';
       let pageConfidence = 95;
 
@@ -619,7 +625,9 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
         post({
           type: 'progress',
           percent: pct,
-          message: `Pág. ${pageNum}: Analizando detección de texto DBNet (PaddleOCR AI)...`,
+          message: isEs
+            ? `Pág. ${pageNum}: Reconociendo con PaddleOCR AI...`
+            : `Pg. ${pageNum}: Recognizing with PaddleOCR AI...`,
           currentPage: pageNum,
         });
 
@@ -647,7 +655,10 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
                   confidence: itemConf,
                 });
               } else {
-                const totalChars = words.reduce((sum: number, w: string) => sum + w.length, 0);
+                const totalChars = Math.max(
+                  1,
+                  words.reduce((sum: number, w: string) => sum + w.length, 0),
+                );
                 const totalWidth = Math.max(1, right - left);
                 let currentLeft = left;
                 for (const w of words) {
@@ -674,130 +685,97 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
         post({
           type: 'progress',
           percent: pct,
-          message: `Pág. ${pageNum}: Extrayendo texto y coordenadas HOCR (Tesseract)...`,
+          message: isEs
+            ? `Pág. ${pageNum}: Reconociendo texto y coordenadas (Tesseract)...`
+            : `Pg. ${pageNum}: Extracting text & coordinates (Tesseract)...`,
           currentPage: pageNum,
         });
 
-        // Reconocimiento Tesseract con coordenadas HOCR y TSV pasando directamente el Blob nativo
-        const ret = await tessWorker.recognize(blob, {}, { text: true, hocr: true, tsv: true });
+        const ret = await tessWorker.recognize(
+          blob,
+          {},
+          { text: true, blocks: true, hocr: true, tsv: true },
+        );
 
         pageText = ret.data.text || '';
-        pageConfidence = ret.data.confidence || 95;
-        const dataAny = ret.data as any;
-
-        // Parsear HOCR para coordenadas exactas
-        if (typeof dataAny.hocr === 'string' && dataAny.hocr.length > 0) {
-          const wordRegex =
-            /class=['"](?:ocrx_word|ocr_word)['"][^>]*title=['"]bbox\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)[^'"]*['"][^>]*>([\s\S]*?)<\/span>/gi;
-          let match;
-          while ((match = wordRegex.exec(dataAny.hocr)) !== null) {
-            const left = parseInt(match[1], 10);
-            const top = parseInt(match[2], 10);
-            const right = parseInt(match[3], 10);
-            const bottom = parseInt(match[4], 10);
-            const rawWord = match[5]
-              .replace(/<[^>]+>/g, '')
-              .replace(/&amp;/g, '&')
-              .replace(/&lt;/g, '<')
-              .replace(/&gt;/g, '>')
-              .replace(/&quot;/g, '"')
-              .replace(/&#39;/g, "'")
-              .trim();
-            if (rawWord && right > left && bottom > top) {
-              extractedItems.push({
-                text: rawWord,
-                rect: { left, top, right, bottom },
-                confidence: ret.data.confidence || 95,
-              });
-            }
-          }
-        }
-
-        // Fallback a TSV si HOCR no devolvió palabras
-        if (
-          extractedItems.length === 0 &&
-          typeof dataAny.tsv === 'string' &&
-          dataAny.tsv.trim().length > 0
-        ) {
-          const tsvLines = dataAny.tsv.split('\n');
-          for (const row of tsvLines) {
-            const parts = row.split('\t');
-            if (parts.length < 12) continue;
-            const level = parts[0]?.trim();
-            const left = parseFloat(parts[6]);
-            const top = parseFloat(parts[7]);
-            const width = parseFloat(parts[8]);
-            const height = parseFloat(parts[9]);
-            const conf = parseFloat(parts[10]);
-            const wordText = parts[11]?.trim();
-
-            if (!wordText || isNaN(left) || isNaN(top) || width <= 0 || height <= 0) continue;
-
-            if (level === '5') {
-              extractedItems.push({
-                text: wordText,
-                rect: { left, top, right: left + width, bottom: top + height },
-                confidence: isNaN(conf) ? 90 : conf,
-              });
-            }
-          }
-        }
+        pageConfidence = typeof ret.data.confidence === 'number' ? ret.data.confidence : 92;
+        extractedItems = extractWordsFromTesseractOutput(ret.data as any);
       }
 
-      let rawText = pageText;
-      if (opts.numericMode) {
-        rawText = rawText.replace(/(\d+[.,]?\d*)/g, '$1');
-      }
-      fullTextAccumulator += `--- PÁGINA ${pageNum} ---\n${rawText}\n\n`;
+      const cleanPageText = pageText.replace(/\r\n/g, '\n').trim();
+      pageTextsMap[pageNum] = cleanPageText;
 
-      const { width: pdfW, height: pdfH } = pdfjsPage.getViewport({ scale: 1 });
+      const canvasW = canvas.width;
+      const canvasH = canvas.height;
+      canvas.width = 0;
+      canvas.height = 0;
+      try {
+        pdfjsPage.cleanup();
+      } catch {
+        // ignore cleanup
+      }
 
       totalConfidenceSum += pageConfidence;
       totalWordCount += extractedItems.length;
 
+      const donePct = 18 + Math.round((processedCount / totalCount) * 60);
+      post({
+        type: 'page_complete',
+        pageNum,
+        text: cleanPageText,
+        words: extractedItems,
+        confidence: pageConfidence,
+        deskewAngle,
+        canvasW,
+        canvasH,
+      });
+
       post({
         type: 'progress',
-        percent: pct,
-        message: `Pág. ${pageNum}: ${extractedItems.length} palabras indexadas (${pageConfidence.toFixed(0)}% confianza)`,
+        percent: donePct,
+        message: isEs
+          ? `Pág. ${pageNum}: ${extractedItems.length} palabras (${pageConfidence.toFixed(0)}% conf.)`
+          : `Pg. ${pageNum}: ${extractedItems.length} words (${pageConfidence.toFixed(0)}% conf.)`,
         currentPage: pageNum,
       });
 
       pageResults.push({
         pageNum,
-        ocrText: rawText,
+        ocrText: cleanPageText,
         words: extractedItems,
-        canvasW: canvas.width,
-        canvasH: canvas.height,
-        pdfW,
-        pdfH,
-        imageDataUrl: '',
+        canvasW,
+        canvasH,
+        pdfW: baseVp.width,
+        pdfH: baseVp.height,
         jpegBytes: uint8,
         deskewAngle,
+        manualRotDeg,
       });
 
       jsonResults.push({
         page: pageNum,
         confidence: `${pageConfidence.toFixed(1)}%`,
         deskewAngleDegrees: deskewAngle,
+        manualRotationDegrees: manualRotDeg,
         wordCount: extractedItems.length,
+        text: cleanPageText,
         words: extractedItems.map((w) => ({
           text: w.text,
+          confidence: Math.round(w.confidence),
           bbox: [w.rect.left, w.rect.top, w.rect.right, w.rect.bottom],
         })),
       });
     }
 
-    if (tessWorker) {
-      try {
-        await tessWorker.terminate();
-      } catch {}
-    }
+    const fullTextAccumulator = mergeOcrPageTexts(pageTextsMap);
 
-    // ── ENSAMBLAJE DE SALIDA ENTERPRISE ──
+    // ── ENSAMBLAJE DE SALIDA ──
     post({
       type: 'progress',
-      percent: 80,
-      message: 'Ensamblando PDF Sandwich ISO 32000-1 con capa invisible...',
+      percent: 82,
+      message: isEs
+        ? 'Ensamblando documento final con capa buscable...'
+        : 'Assembling final searchable document...',
     });
 
     const originalName = opts.filePrefix;
@@ -806,30 +784,23 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
 
     if (opts.outputFormat === 'pdf') {
       let outPdf: PDFDocument;
-      let usedDirectInjection = false;
+      let loadedOriginal = false;
 
-      // Si se procesan todas las páginas y no hubo rotación de deskew que modifique la imagen base,
-      // podemos usar inyección vectorial directa sobre el PDF original
-      if (opts.pageScope === 'all' && deskewedCount === 0) {
-        try {
-          outPdf = await PDFDocument.load(opts.pdfBuffer.slice(0), { ignoreEncryption: true });
-          usedDirectInjection = true;
-        } catch (loadErr) {
-          console.warn('Fallback a reconstrucción PDF:', loadErr);
-          outPdf = await PDFDocument.create();
-        }
-      } else {
+      try {
+        outPdf = await PDFDocument.load(opts.pdfBuffer.slice(0), { ignoreEncryption: true });
+        loadedOriginal = true;
+      } catch (loadErr) {
+        console.warn('Fallback a reconstrucción PDF:', loadErr);
         outPdf = await PDFDocument.create();
       }
 
-      // Metadatos
-      if (opts.metaTitle) outPdf.setTitle(opts.metaTitle);
-      if (opts.metaAuthor) outPdf.setAuthor(opts.metaAuthor);
-      if (opts.metaSubject) outPdf.setSubject(opts.metaSubject);
+      if (opts.metaTitle) outPdf.setTitle(sanitizeWinAnsiWord(opts.metaTitle));
+      if (opts.metaAuthor) outPdf.setAuthor(sanitizeWinAnsiWord(opts.metaAuthor));
+      if (opts.metaSubject) outPdf.setSubject(sanitizeWinAnsiWord(opts.metaSubject));
       outPdf.setProducer(
-        opts.ocrEngine === 'paddleocr'
-          ? 'PDFBlack — PaddleOCR AI Engine (Deep Learning ONNX Web)'
-          : 'PDFBlack — Tesseract LSTM Engine v5.0 (WASM)',
+        actualEngine === 'paddleocr'
+          ? 'PDFBlack — PaddleOCR AI Engine (ONNX WebAssembly)'
+          : 'PDFBlack — Tesseract LSTM Engine v5.1 (WASM)',
       );
       outPdf.setCreationDate(new Date());
       outPdf.setModificationDate(new Date());
@@ -837,64 +808,72 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
       const outFont = await outPdf.embedFont(StandardFonts.Helvetica);
       const effectiveOpacity = opts.textOpacity > 0 ? opts.textOpacity / 100 : 0;
 
-      if (usedDirectInjection) {
-        // Inyección directa: el PDF original se mantiene 100% idéntico y solo se inyecta la capa invisible
-        for (let pi = 0; pi < pageResults.length; pi++) {
-          const pct = 80 + Math.round((pi / pageResults.length) * 16);
-          post({
-            type: 'progress',
-            percent: pct,
-            message: `Inyectando capa invisible en página ${pageResults[pi].pageNum}...`,
-          });
+      for (let pi = 0; pi < pageResults.length; pi++) {
+        const pct = 82 + Math.round(((pi + 1) / pageResults.length) * 14);
+        const imgData = pageResults[pi];
+        post({
+          type: 'progress',
+          percent: pct,
+          message: isEs
+            ? `Inyectando capa buscable en página ${imgData.pageNum}...`
+            : `Injecting searchable text layer on page ${imgData.pageNum}...`,
+        });
 
-          const imgData = pageResults[pi];
-          const outPage = outPdf.getPage(imgData.pageNum - 1);
-          const pageW = outPage.getWidth();
-          const pageH = outPage.getHeight();
+        const needsVisualReplace =
+          !loadedOriginal ||
+          opts.enhanceContrast ||
+          Math.abs(imgData.deskewAngle) >= 0.5 ||
+          imgData.manualRotDeg !== 0;
 
-          const scaleX = pageW / imgData.canvasW;
-          const scaleY = pageH / imgData.canvasH;
-
-          drawWordsOnPage(outPage, imgData.words, outFont, pageH, scaleX, scaleY, effectiveOpacity);
-        }
-      } else {
-        // Reconstrucción optimizada: páginas seleccionadas o páginas con corrección de deskew
-        for (let pi = 0; pi < pageResults.length; pi++) {
-          const pct = 80 + Math.round((pi / pageResults.length) * 16);
-          post({
-            type: 'progress',
-            percent: pct,
-            message: `Ensamblando página sandwich ${pi + 1}/${pageResults.length}...`,
-          });
-
-          const imgData = pageResults[pi];
-          const outPage = outPdf.addPage([imgData.pdfW, imgData.pdfH]);
+        if (needsVisualReplace) {
+          let targetPage;
+          if (loadedOriginal && imgData.pageNum - 1 < outPdf.getPageCount()) {
+            const insertIdx = imgData.pageNum - 1;
+            targetPage = outPdf.insertPage(insertIdx, [imgData.pdfW, imgData.pdfH]);
+            outPdf.removePage(insertIdx + 1);
+          } else {
+            targetPage = outPdf.addPage([imgData.pdfW, imgData.pdfH]);
+          }
 
           if (imgData.jpegBytes) {
             const jpgImage = await outPdf.embedJpg(imgData.jpegBytes);
-            outPage.drawImage(jpgImage, { x: 0, y: 0, width: imgData.pdfW, height: imgData.pdfH });
-          } else {
-            const pngImage = await outPdf.embedPng(imgData.imageDataUrl);
-            outPage.drawImage(pngImage, { x: 0, y: 0, width: imgData.pdfW, height: imgData.pdfH });
+            targetPage.drawImage(jpgImage, {
+              x: 0,
+              y: 0,
+              width: imgData.pdfW,
+              height: imgData.pdfH,
+            });
           }
 
-          const scaleX = imgData.pdfW / imgData.canvasW;
-          const scaleY = imgData.pdfH / imgData.canvasH;
-
-          drawWordsOnPage(
-            outPage,
-            imgData.words,
-            outFont,
-            imgData.pdfH,
-            scaleX,
-            scaleY,
+          drawWordsOnPage({
+            page: targetPage,
+            words: imgData.words,
+            font: outFont,
+            canvasW: imgData.canvasW,
+            canvasH: imgData.canvasH,
             effectiveOpacity,
-          );
+            isReplacedPage: true,
+          });
+        } else {
+          const outPage = outPdf.getPage(imgData.pageNum - 1);
+          drawWordsOnPage({
+            page: outPage,
+            words: imgData.words,
+            font: outFont,
+            canvasW: imgData.canvasW,
+            canvasH: imgData.canvasH,
+            effectiveOpacity,
+            isReplacedPage: false,
+          });
         }
       }
 
-      post({ type: 'progress', percent: 96, message: 'Finalizando y guardando PDF indexado...' });
-      const pdfBytes = await outPdf.save();
+      post({
+        type: 'progress',
+        percent: 97,
+        message: isEs ? 'Guardando PDF indexado...' : 'Saving searchable PDF...',
+      });
+      const pdfBytes = await outPdf.save({ useObjectStreams: true });
       const rawBuf = pdfBytes.buffer;
       if (typeof SharedArrayBuffer !== 'undefined' && rawBuf instanceof SharedArrayBuffer) {
         const copy = new ArrayBuffer(pdfBytes.byteLength);
@@ -915,8 +894,9 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
       const jsonStr = JSON.stringify(
         {
           filename: opts.filePrefix,
-          totalPages: targetPages.size,
-          avgConfidence: (totalConfidenceSum / Math.max(1, processedCount)).toFixed(1) + '%',
+          engine: actualEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)',
+          totalPagesProcessed: processedCount,
+          avgConfidence: `${(totalConfidenceSum / Math.max(1, processedCount)).toFixed(1)}%`,
           totalWords: totalWordCount,
           deskewedCount,
           pages: jsonResults,
@@ -928,26 +908,17 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
       outputBuffer = enc.buffer.slice(enc.byteOffset, enc.byteOffset + enc.byteLength);
       filename = `${originalName}_OCR_Datos.json`;
     } else {
-      // .txt
       const enc = new TextEncoder().encode(fullTextAccumulator);
       outputBuffer = enc.buffer.slice(enc.byteOffset, enc.byteOffset + enc.byteLength);
       filename = `${originalName}_TextoExtraido.txt`;
     }
 
-    // Liberar recursos de motores OCR
-    if (tessWorker) {
-      try {
-        await tessWorker.terminate();
-      } catch {}
-    }
-    if (paddleService) {
-      try {
-        await paddleService.destroy();
-      } catch {}
-    }
-
     const duration = Date.now() - startTime;
-    post({ type: 'progress', percent: 100, message: '¡Reconocimiento OCR completado con éxito!' });
+    post({
+      type: 'progress',
+      percent: 100,
+      message: isEs ? '¡Reconocimiento OCR completado!' : 'OCR recognition complete!',
+    });
     post({
       type: 'success',
       outputBuffer,
@@ -960,12 +931,28 @@ self.onmessage = async (e: MessageEvent<OcrWorkerOptions>) => {
         avgConfidence: totalConfidenceSum / Math.max(1, processedCount),
         deskewedCount,
         processingTimeMs: duration,
-        ocrEngine: opts.ocrEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)',
+        ocrEngine: actualEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)',
       },
       jsonData: opts.outputFormat === 'json' ? JSON.stringify(jsonResults) : undefined,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     post({ type: 'error', message: msg });
+  } finally {
+    if (tessWorker) {
+      try {
+        await tessWorker.terminate();
+      } catch {
+        // ignore
+      }
+    }
+    if (paddleService) {
+      try {
+        await paddleService.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    await destroyPdfDocument(pdfjsDoc);
   }
 };

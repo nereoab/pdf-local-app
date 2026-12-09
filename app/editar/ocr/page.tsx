@@ -281,7 +281,7 @@ export default function OcrPage() {
         </>
       )}
 
-      <div className="w-full max-w-7xl">
+      <div className="w-full max-w-[1440px]">
         {/* COMPONENTE PRINCIPAL DE OCR */}
         <PdfOcr />
 

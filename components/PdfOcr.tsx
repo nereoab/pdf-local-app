@@ -1,18 +1,17 @@
 'use client';
+/* eslint-disable @next/next/no-img-element */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ToolPageHeading } from '@/components/ToolSeoHelpers';
 import {
   ScanText,
   Loader2,
-  Settings2,
   ShieldCheck,
   ArrowLeft,
   Sparkles,
   FileText,
   Trash2,
   Plus,
-  LayoutGrid,
   CheckCircle2,
   Copy,
   Check,
@@ -21,8 +20,8 @@ import {
   Layers,
   Contrast,
   Eye,
+  EyeOff,
   FileCode,
-  Zap,
   RotateCw,
   Lightbulb,
   Lock,
@@ -32,28 +31,39 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Tag,
-  User,
-  BookOpen,
   ZoomIn,
   ZoomOut,
   Sliders,
-  Compass,
-  FileCheck,
   Cpu,
   FileDown,
+  Maximize2,
+  Minimize2,
+  Search,
+  Share2,
+  Download,
+  X,
+  StopCircle,
 } from 'lucide-react';
 import { useFileStore } from '@/store/useFileStore';
 import { useLanguage } from '@/context/LanguageContext';
 import { toast } from 'sonner';
 import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { OcrWorkerOptions, OcrWorkerResult } from '@/workers/pdf-ocr.worker';
+import { OcrPageSummary, mergeOcrPageTexts, parseOcrPageRange } from '@/lib/pdf-ocr-helpers';
+import {
+  buildLocalPdfjsParams,
+  computeCappedViewportScale,
+  destroyPdfDocument,
+  getPdfjsAssetBaseUrl,
+} from '@/lib/pdfjs-client';
 import FoliarSuccessView from '@/components/FoliarSuccessView';
 import { createDocxFromOcrText } from '@/utils/ocr-docx-exporter';
 
-// ── Language map ──
 const LANG_LABELS: Record<string, { es: string; en: string }> = {
   spa: { es: 'Español', en: 'Spanish' },
+  'spa+eng': { es: 'Español + Inglés (Bilingüe)', en: 'Spanish + English (Bilingual)' },
   eng: { es: 'Inglés', en: 'English' },
   fra: { es: 'Francés', en: 'French' },
   deu: { es: 'Alemán', en: 'German' },
@@ -64,6 +74,28 @@ const LANG_LABELS: Record<string, { es: string; en: string }> = {
   ara: { es: 'Árabe', en: 'Arabic' },
   rus: { es: 'Ruso', en: 'Russian' },
 };
+
+type RightTab = 'config' | 'text';
+type ZoomMode = 'fit-width' | 'fit-page' | 'manual';
+type PageScopeMode = 'all' | 'current' | 'custom';
+
+interface CompletedOcrState {
+  downloadUrl: string;
+  filename: string;
+  fileSize?: string;
+  outputFormat: 'pdf' | 'docx' | 'txt' | 'json';
+  rawBlob?: Blob;
+  processedPagesCount?: number;
+  ocrLanguageName?: string;
+  stats?: {
+    totalPages: number;
+    totalWords: number;
+    avgConfidence: number;
+    deskewedCount: number;
+    processingTimeMs: number;
+    ocrEngine?: string;
+  };
+}
 
 export default function PdfOcr() {
   const { lang } = useLanguage();
@@ -81,131 +113,229 @@ export default function PdfOcr() {
   const [miniThumbnails, setMiniThumbnails] = useState<{ pageNum: number; dataUrl: string }[]>([]);
   const [processedPages, setProcessedPages] = useState<Set<number>>(new Set());
   const [activePageInOcr, setActivePageInOcr] = useState<number | null>(null);
-  const [isLoadingThumbs, setIsLoadingThumbs] = useState(false);
+  const [isLoadingDoc, setIsLoadingDoc] = useState(false);
 
-  // Password
+  // Contraseña (input separado del password enviado para evitar re-renders por tecla)
   const [needsPassword, setNeedsPassword] = useState(false);
-  const [pdfPassword, setPdfPassword] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [submittedPassword, setSubmittedPassword] = useState<string | undefined>(undefined);
   const [showPassword, setShowPassword] = useState(false);
 
-  // Options & Enterprise settings
+  // Configuración OCR
   const [ocrEngine, setOcrEngine] = useState<'tesseract' | 'paddleocr'>('tesseract');
-  const [ocrLang, setOcrLang] = useState('spa');
+  const [ocrLang, setOcrLang] = useState(isEs ? 'spa' : 'eng');
   const [outputFormat, setOutputFormat] = useState<'pdf' | 'docx' | 'txt' | 'json'>('pdf');
-  const [extractedText, setExtractedText] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [isGeneratingDocx, setIsGeneratingDocx] = useState(false);
-
-  const [pageScope, setPageScope] = useState<'all' | 'custom'>('all');
+  const [pageScope, setPageScope] = useState<PageScopeMode>('all');
   const [customPageRange, setCustomPageRange] = useState('1');
   const [enhanceContrast, setEnhanceContrast] = useState(false);
   const [autoDeskew, setAutoDeskew] = useState(true);
   const [numericMode, setNumericMode] = useState(false);
   const [textOpacity, setTextOpacity] = useState(0);
-  const [zoomLevel, setZoomLevel] = useState<number>(1.0);
+  const [manualRotations, setManualRotations] = useState<Record<number, number>>({});
 
-  const [zoomMode, setZoomMode] = useState<'fit-width' | 'fit-page' | 'custom'>('fit-width');
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
-  const [viewerHighContrast, setViewerHighContrast] = useState<boolean>(true);
-  const [pageAspectRatio, setPageAspectRatio] = useState<number>(1.414);
-
-  const [completedResult, setCompletedResult] = useState<{
-    downloadUrl: string;
-    filename: string;
-    fileSize?: string;
-    outputFormat: 'pdf' | 'docx' | 'txt' | 'json';
-    rawBlob?: Blob;
-    processedPagesCount?: number;
-    ocrLanguageName?: string;
-    stats?: {
-      totalPages: number;
-      totalWords: number;
-      avgConfidence: number;
-      deskewedCount: number;
-      processingTimeMs: number;
-      ocrEngine?: string;
-    };
-  } | null>(null);
-
-  // Metadata
+  // Metadatos
   const [metaTitle, setMetaTitle] = useState('');
   const [metaAuthor, setMetaAuthor] = useState('');
   const [metaSubject, setMetaSubject] = useState('');
+  const [showAdvancedMeta, setShowAdvancedMeta] = useState(false);
 
-  // Drag & Drop y Heurística de Detección de Texto
+  // Visor HD, Zoom, Pantalla Completa & Búsqueda
+  const [currentViewPage, setCurrentViewPage] = useState(1);
+  const [pageInput, setPageInput] = useState('1');
+  const [viewerHiResImage, setViewerHiResImage] = useState<string | null>(null);
+  const [isRenderingPage, setIsRenderingPage] = useState(false);
+  const [pageDimsPt, setPageDimsPt] = useState<{ width: number; height: number }>({
+    width: 595,
+    height: 842,
+  });
+  const [zoomMode, setZoomMode] = useState<ZoomMode>('fit-width');
+  const [manualScale, setManualScale] = useState(1.3);
+  const [viewerViewport, setViewerViewport] = useState<{ width: number; height: number }>({
+    width: 780,
+    height: 660,
+  });
+  const [viewerHighContrast, setViewerHighContrast] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Inspector OCR en vivo (bounding boxes + búsqueda + texto editable)
+  const [rightTab, setRightTab] = useState<RightTab>('config');
+  const [ocrPagesData, setOcrPagesData] = useState<Record<number, OcrPageSummary>>({});
+  const [editedPageTexts, setEditedPageTexts] = useState<Record<number, string>>({});
+  const [textViewMode, setTextViewMode] = useState<'page' | 'all'>('page');
+  const [showWordOverlay, setShowWordOverlay] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [hoveredWord, setHoveredWord] = useState<{ text: string; confidence: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [isGeneratingDocx, setIsGeneratingDocx] = useState(false);
+
+  // Resultado final & Vista compartir
+  const [completedResult, setCompletedResult] = useState<CompletedOcrState | null>(null);
+  const [showShareView, setShowShareView] = useState(false);
+
+  // Drag & Drop y Heurística
   const [isDropzoneDragging, setIsDropzoneDragging] = useState(false);
   const [hasNativeText, setHasNativeText] = useState(false);
   const [avgNativeChars, setAvgNativeChars] = useState(0);
   const [dismissedNativeTextWarning, setDismissedNativeTextWarning] = useState(false);
 
-  const [currentViewPage, setCurrentViewPage] = useState(1);
-  const [pageInput, setPageInput] = useState<string>('1');
-  const [viewerHiResImage, setViewerHiResImage] = useState<string | null>(null);
-  const [isRenderingPage, setIsRenderingPage] = useState<boolean>(false);
-  const pageCacheRef = useRef<Map<number, string>>(new Map());
+  // Refs
   const topContainerRef = useRef<HTMLDivElement>(null);
-  const successContainerRef = useRef<HTMLDivElement>(null);
+  const viewerScrollRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const cancelThumbsRef = useRef<boolean>(false);
+  const loadedKeyRef = useRef<string | null>(null);
+  const pageCacheRef = useRef<Map<string, { url: string; widthPt: number; heightPt: number }>>(
+    new Map(),
+  );
+  const completedUrlRef = useRef<string | null>(null);
 
-  // Scroll automático suave e inmediato hacia el inicio de la herramienta
+  // Revocar ObjectURL anterior y limpiar recursos al desmontar
   useEffect(() => {
-    if (completedResult) {
-      const timer = setTimeout(() => {
-        if (topContainerRef.current) {
-          topContainerRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      }, 50);
-      return () => clearTimeout(timer);
+    const prev = completedUrlRef.current;
+    const next = completedResult?.downloadUrl ?? null;
+    if (prev && prev !== next) {
+      URL.revokeObjectURL(prev);
     }
+    completedUrlRef.current = next;
   }, [completedResult]);
 
   useEffect(() => {
-    if (globalFile && !file) setFile(globalFile);
-  }, [globalFile, file]);
-
-  // ── Cargar información del documento y generar miniaturas en background ──
-  useEffect(() => {
-    if (!file) {
-      setMiniThumbnails([]);
-      setTotalPages(0);
-      setExtractedText('');
-      setNeedsPassword(false);
-      setProcessedPages(new Set());
-      setViewerHiResImage(null);
-      pageCacheRef.current.clear();
-      return;
+    if (completedResult && showShareView && topContainerRef.current) {
+      const timer = setTimeout(() => {
+        topContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return () => clearTimeout(timer);
     }
-    let isMounted = true;
-    setIsLoadingThumbs(true);
-    setNeedsPassword(false);
-    pageCacheRef.current.clear();
-    setViewerHiResImage(null);
-    setMiniThumbnails([]);
+  }, [completedResult, showShareView]);
 
-    (async () => {
+  useEffect(() => {
+    return () => {
+      cancelThumbsRef.current = true;
+      if (completedUrlRef.current) {
+        URL.revokeObjectURL(completedUrlRef.current);
+      }
+      if (workerRef.current) {
+        workerRef.current.terminate();
+        workerRef.current = null;
+      }
+      const doc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      void destroyPdfDocument(doc);
+    };
+  }, []);
+
+  // Medir contenedor del visor con ResizeObserver
+  useEffect(() => {
+    const el = viewerScrollRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 100 && rect.height > 100) {
+        setViewerViewport({ width: rect.width, height: rect.height });
+      }
+    };
+    updateSize();
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [file, isFullscreen, showShareView]);
+
+  const effectiveScale = useMemo(() => {
+    const padW = viewerViewport.width < 640 ? 20 : 40;
+    const padH = 36;
+    const fitWScale = Math.max(0.45, (viewerViewport.width - padW) / Math.max(1, pageDimsPt.width));
+    const fitPScale = Math.max(
+      0.35,
+      Math.min(fitWScale, (viewerViewport.height - padH) / Math.max(1, pageDimsPt.height)),
+    );
+    if (zoomMode === 'fit-width') return Math.min(2.4, fitWScale);
+    if (zoomMode === 'fit-page') return Math.min(2.4, fitPScale);
+    return Math.max(0.4, Math.min(2.6, manualScale));
+  }, [zoomMode, manualScale, viewerViewport, pageDimsPt]);
+
+  const displayWidthPx = Math.round(pageDimsPt.width * effectiveScale);
+  const displayHeightPx = Math.round(pageDimsPt.height * effectiveScale);
+
+  // Ctrl + Wheel Zoom
+  useEffect(() => {
+    const el = viewerScrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.14 : -0.14;
+      setZoomMode('manual');
+      setManualScale((prev) => {
+        const base = zoomMode === 'manual' ? prev : effectiveScale;
+        return Math.max(0.45, Math.min(2.6, +(base + delta).toFixed(2)));
+      });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomMode, effectiveScale]);
+
+  // Escape para salir de pantalla completa
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isFullscreen]);
+
+  // Cargar PDF una sola vez por archivo/contraseña y generar miniaturas
+  const loadPdfDocument = useCallback(
+    async (selectedFile: File, password?: string) => {
+      cancelThumbsRef.current = true;
+      await new Promise((r) => setTimeout(r, 20));
+      cancelThumbsRef.current = false;
+
+      setIsLoadingDoc(true);
+      setNeedsPassword(false);
+      setMiniThumbnails([]);
+      pageCacheRef.current.clear();
+      setViewerHiResImage(null);
+      setOcrPagesData({});
+      setEditedPageTexts({});
+      setProcessedPages(new Set());
+      setManualRotations({});
+      setCompletedResult(null);
+      setShowShareView(false);
+
+      if (pdfDocRef.current) {
+        const prev = pdfDocRef.current;
+        pdfDocRef.current = null;
+        await destroyPdfDocument(prev);
+      }
+
       try {
         const pdfjsLib = await import('pdfjs-dist');
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
-        const buffer = await file.arrayBuffer();
-        const loadParams: Record<string, unknown> = {
-          data: buffer,
-          cMapUrl: '/pdfjs/cmaps/',
-          cMapPacked: true,
-          standardFontDataUrl: '/pdfjs/standard_fonts/',
-          wasmUrl: '/pdfjs/wasm/',
-          stopAtErrors: false,
+        const baseUrl = getPdfjsAssetBaseUrl();
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `${baseUrl}/pdf.worker.min.mjs`;
+
+        const buffer = await selectedFile.arrayBuffer();
+        const params = {
+          ...buildLocalPdfjsParams(buffer, baseUrl, { stopAtErrors: false }),
+          ...(password ? { password } : {}),
         };
-        if (pdfPassword) loadParams.password = pdfPassword;
-        const pdfDoc = await pdfjsLib.getDocument(loadParams).promise;
-        if (!isMounted) return;
+
+        const pdfDoc = await pdfjsLib.getDocument(params).promise;
+        pdfDocRef.current = pdfDoc;
+
         const n = pdfDoc.numPages;
         setTotalPages(n);
         setCurrentViewPage(1);
         setPageInput('1');
         setCustomPageRange(`1-${n}`);
 
-        // Heurística de detección documental: Verificar si el PDF ya tiene capa de texto digital nativa
+        const firstPage = await pdfDoc.getPage(1);
+        const vp1 = firstPage.getViewport({ scale: 1 });
+        setPageDimsPt({ width: vp1.width, height: vp1.height });
+
+        // Heurística de detección de texto digital nativo
         try {
           const sampleCount = Math.min(3, n);
           let totalChars = 0;
@@ -219,75 +349,100 @@ export default function PdfOcr() {
             totalChars += pageChars;
           }
           const avg = totalChars / sampleCount;
-          if (avg > 50) {
-            setHasNativeText(true);
-            setAvgNativeChars(Math.round(avg));
-          } else {
-            setHasNativeText(false);
-          }
+          setHasNativeText(avg > 50);
+          setAvgNativeChars(Math.round(avg));
         } catch {
-          // Ignorar fallback si falla el escaneo superficial
+          setHasNativeText(false);
         }
 
-        setIsLoadingThumbs(false);
+        setIsLoadingDoc(false);
 
-        // Generar miniaturas de la tira inferior en background para las primeras 20 páginas
-        (async () => {
-          const thumbs: { pageNum: number; dataUrl: string }[] = [];
-          const maxThumbs = Math.min(n, 20);
-          for (let p = 1; p <= maxThumbs; p++) {
-            if (!isMounted) return;
-            try {
-              const pg = await pdfDoc.getPage(p);
-              const vp = pg.getViewport({ scale: 0.22 });
-              const cv = document.createElement('canvas');
-              cv.width = vp.width;
-              cv.height = vp.height;
-              const ctx = cv.getContext('2d', { alpha: false });
-              if (ctx) {
-                ctx.fillStyle = '#FFFFFF';
-                ctx.fillRect(0, 0, cv.width, cv.height);
-                await pg.render({ canvasContext: ctx, viewport: vp, canvas: cv } as any).promise;
-                thumbs.push({ pageNum: p, dataUrl: cv.toDataURL('image/jpeg', 0.85) });
-                if (isMounted) setMiniThumbnails([...thumbs]);
+        // Miniaturas streaming
+        const thumbs: { pageNum: number; dataUrl: string }[] = [];
+        const maxThumbs = Math.min(n, 30);
+        for (let p = 1; p <= maxThumbs; p++) {
+          if (cancelThumbsRef.current) return;
+          try {
+            const pg = await pdfDoc.getPage(p);
+            const vp = pg.getViewport({ scale: 0.24 });
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, Math.round(vp.width));
+            cv.height = Math.max(1, Math.round(vp.height));
+            const ctx = cv.getContext('2d', { alpha: false });
+            if (ctx) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, cv.width, cv.height);
+              await pg.render({
+                canvasContext: ctx,
+                viewport: vp,
+              } as unknown as Parameters<typeof pg.render>[0]).promise;
+              thumbs.push({ pageNum: p, dataUrl: cv.toDataURL('image/jpeg', 0.72) });
+              if (!cancelThumbsRef.current) {
+                setMiniThumbnails([...thumbs]);
               }
-            } catch {
-              /* ignore thumbnail render errors */
             }
+            cv.width = 0;
+            cv.height = 0;
+            pg.cleanup();
+          } catch {
+            // ignore thumbnail error
           }
-        })();
-      } catch (err: any) {
-        if (isMounted) {
-          if (
-            err?.name === 'PasswordException' ||
-            err?.message?.toLowerCase().includes('password')
-          ) {
-            setNeedsPassword(true);
-          } else {
-            toast.error(isEs ? 'Error al cargar el PDF.' : 'Error loading PDF.');
-          }
-          setIsLoadingThumbs(false);
         }
+      } catch (err: unknown) {
+        const pdfErr = err as { name?: string; message?: string; code?: number };
+        if (
+          pdfErr?.name === 'PasswordException' ||
+          pdfErr?.code === 1 ||
+          pdfErr?.message?.toLowerCase().includes('password')
+        ) {
+          setNeedsPassword(true);
+          if (password) {
+            toast.error(isEs ? 'Contraseña incorrecta' : 'Incorrect password');
+          }
+        } else {
+          console.error('Error cargando PDF en OCR:', err);
+          toast.error(isEs ? 'Error al cargar el PDF.' : 'Error loading PDF.');
+        }
+        setIsLoadingDoc(false);
       }
-    })();
-    return () => {
-      isMounted = false;
-    };
-  }, [file, pdfPassword, isEs]);
+    },
+    [isEs],
+  );
 
-  // Visor HD de la página activa con caché instantánea y cMaps
   useEffect(() => {
-    if (isProcessing) return;
-    if (!file || totalPages === 0 || currentViewPage < 1 || needsPassword) {
-      setViewerHiResImage(null);
+    if (!file) return;
+    const key = `${file.name}:${file.size}:${file.lastModified}:${submittedPassword || ''}`;
+    if (loadedKeyRef.current === key) return;
+    loadedKeyRef.current = key;
+    const timer = setTimeout(() => {
+      void loadPdfDocument(file, submittedPassword);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [file, submittedPassword, loadPdfDocument]);
+
+  const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const renderResolutionTier = useMemo(() => {
+    const target = effectiveScale * dpr;
+    if (target <= 1.8) return 1.8;
+    if (target <= 2.4) return 2.4;
+    return 3.2;
+  }, [effectiveScale, dpr]);
+
+  const currentManualRot = manualRotations[currentViewPage] || 0;
+
+  // Renderizado HD de la página activa reutilizando pdfDocRef
+  useEffect(() => {
+    const pdfDoc = pdfDocRef.current;
+    if (!pdfDoc || !file || totalPages === 0 || currentViewPage < 1 || needsPassword) {
       return;
     }
 
     setPageInput(currentViewPage.toString());
-
-    const cached = pageCacheRef.current.get(currentViewPage);
+    const cacheKey = `${currentViewPage}@${renderResolutionTier}@${currentManualRot}`;
+    const cached = pageCacheRef.current.get(cacheKey);
     if (cached) {
-      setViewerHiResImage(cached);
+      setPageDimsPt({ width: cached.widthPt, height: cached.heightPt });
+      setViewerHiResImage(cached.url);
       return;
     }
 
@@ -296,45 +451,55 @@ export default function PdfOcr() {
 
     (async () => {
       try {
-        const pdfjsLib = await import('pdfjs-dist');
-        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
-        const buffer = await file.arrayBuffer();
-        const loadParams: Record<string, unknown> = {
-          data: buffer,
-          cMapUrl: '/pdfjs/cmaps/',
-          cMapPacked: true,
-          standardFontDataUrl: '/pdfjs/standard_fonts/',
-          wasmUrl: '/pdfjs/wasm/',
-          stopAtErrors: false,
-        };
-        if (pdfPassword) loadParams.password = pdfPassword;
-        const pdfDoc = await pdfjsLib.getDocument(loadParams).promise;
-        if (!isMounted) return;
         const page = await pdfDoc.getPage(currentViewPage);
+        if (!isMounted) return;
 
-        // HiDPI scale factor: 2.2x mínimo para máxima nitidez tipográfica
-        const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-        const targetScale = Math.max(2.2, dpr * 2.0);
-        const vp = page.getViewport({ scale: targetScale });
+        const baseRotate = page.rotate || 0;
+        const baseVp = page.getViewport({
+          scale: 1,
+          rotation: baseRotate + currentManualRot,
+        });
+        setPageDimsPt({ width: baseVp.width, height: baseVp.height });
 
-        if (vp.width > 0) {
-          setPageAspectRatio(vp.height / vp.width);
-        }
+        const safeScale = computeCappedViewportScale(
+          baseVp.width,
+          baseVp.height,
+          renderResolutionTier,
+          3200,
+        );
+        const vp = page.getViewport({
+          scale: safeScale,
+          rotation: baseRotate + currentManualRot,
+        });
 
         const canvas = document.createElement('canvas');
-        canvas.height = Math.round(vp.height);
-        canvas.width = Math.round(vp.width);
+        canvas.width = Math.max(1, Math.round(vp.width));
+        canvas.height = Math.max(1, Math.round(vp.height));
         const ctx = canvas.getContext('2d', { alpha: false });
         if (ctx) {
           ctx.fillStyle = '#FFFFFF';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          await page.render({ canvasContext: ctx, viewport: vp, canvas } as any).promise;
+          await page.render({
+            canvasContext: ctx,
+            viewport: vp,
+          } as unknown as Parameters<typeof page.render>[0]).promise;
           if (isMounted) {
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
-            pageCacheRef.current.set(currentViewPage, dataUrl);
+            const dataUrl = canvas.toDataURL('image/png');
+            if (pageCacheRef.current.size > 14) {
+              const oldest = pageCacheRef.current.keys().next().value;
+              if (oldest) pageCacheRef.current.delete(oldest);
+            }
+            pageCacheRef.current.set(cacheKey, {
+              url: dataUrl,
+              widthPt: baseVp.width,
+              heightPt: baseVp.height,
+            });
             setViewerHiResImage(dataUrl);
           }
         }
+        canvas.width = 0;
+        canvas.height = 0;
+        page.cleanup();
       } catch (e) {
         console.error('Error al renderizar página OCR:', e);
       } finally {
@@ -345,19 +510,7 @@ export default function PdfOcr() {
     return () => {
       isMounted = false;
     };
-  }, [file, currentViewPage, totalPages, needsPassword, pdfPassword, isProcessing]);
-
-  const handleDropzoneDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDropzoneDragging(true);
-  };
-
-  const handleDropzoneDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDropzoneDragging(false);
-  };
+  }, [file, currentViewPage, totalPages, needsPassword, renderResolutionTier, currentManualRot]);
 
   const handleDropzoneDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -369,9 +522,10 @@ export default function PdfOcr() {
         toast.error(isEs ? 'Selecciona un archivo PDF válido' : 'Select a valid PDF file');
         return;
       }
+      setSubmittedPassword(undefined);
+      setPasswordInput('');
       setFile(dropped);
       setGlobalFile(dropped);
-      setProcessedPages(new Set());
       setDismissedNativeTextWarning(false);
     }
   };
@@ -379,15 +533,27 @@ export default function PdfOcr() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const f = e.target.files[0];
+      setSubmittedPassword(undefined);
+      setPasswordInput('');
       setFile(f);
       setGlobalFile(f);
-      setProcessedPages(new Set());
       setDismissedNativeTextWarning(false);
     }
     e.target.value = '';
   };
 
   const handleRemoveFile = () => {
+    cancelThumbsRef.current = true;
+    loadedKeyRef.current = null;
+    if (workerRef.current) {
+      workerRef.current.terminate();
+      workerRef.current = null;
+    }
+    const doc = pdfDocRef.current;
+    pdfDocRef.current = null;
+    void destroyPdfDocument(doc);
+
+    setIsProcessing(false);
     setFile(null);
     setGlobalFile(null);
     setMiniThumbnails([]);
@@ -396,12 +562,20 @@ export default function PdfOcr() {
     setPageInput('1');
     setViewerHiResImage(null);
     pageCacheRef.current.clear();
-    setExtractedText('');
+    setOcrPagesData({});
+    setEditedPageTexts({});
     setProcessedPages(new Set());
     setHasNativeText(false);
     setAvgNativeChars(0);
     setDismissedNativeTextWarning(false);
     setCompletedResult(null);
+    setShowShareView(false);
+    setManualRotations({});
+    setSearchQuery('');
+    setPasswordInput('');
+    setSubmittedPassword(undefined);
+    setNeedsPassword(false);
+    setRightTab('config');
   };
 
   const formatFileSize = (bytes: number) => {
@@ -412,17 +586,57 @@ export default function PdfOcr() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const handleCopyText = () => {
-    if (extractedText) {
-      navigator.clipboard.writeText(extractedText);
+  // Texto combinado actual (incluyendo cualquier corrección manual del usuario)
+  const fullMergedText = useMemo(() => {
+    return mergeOcrPageTexts(editedPageTexts);
+  }, [editedPageTexts]);
+
+  const activeTextValue = useMemo(() => {
+    if (textViewMode === 'page') {
+      return editedPageTexts[currentViewPage] ?? '';
+    }
+    return fullMergedText;
+  }, [textViewMode, editedPageTexts, currentViewPage, fullMergedText]);
+
+  const handleActiveTextChange = (value: string) => {
+    if (textViewMode === 'page') {
+      setEditedPageTexts((prev) => ({ ...prev, [currentViewPage]: value }));
+    } else {
+      // Si edita el bloque completo, actualizar o mantener mapa limpio
+      const pageRegex = /---\s*(?:PÁGINA|PAGINA|PAGE)\s*(\d+)\s*---/gi;
+      const matches = Array.from(value.matchAll(pageRegex));
+      if (matches.length > 0) {
+        const nextMap: Record<number, string> = {};
+        for (let i = 0; i < matches.length; i++) {
+          const pNum = parseInt(matches[i][1], 10);
+          const start = matches[i].index! + matches[i][0].length;
+          const end = i < matches.length - 1 ? matches[i + 1].index! : value.length;
+          if (!Number.isNaN(pNum)) {
+            nextMap[pNum] = value.slice(start, end).trim();
+          }
+        }
+        setEditedPageTexts(nextMap);
+      } else {
+        setEditedPageTexts({ [currentViewPage]: value });
+      }
+    }
+  };
+
+  const handleCopyText = async () => {
+    const txt = textViewMode === 'page' ? editedPageTexts[currentViewPage] || '' : fullMergedText;
+    if (!txt.trim()) return;
+    try {
+      await navigator.clipboard.writeText(txt);
       setCopied(true);
       toast.success(isEs ? 'Texto copiado al portapapeles' : 'Text copied to clipboard');
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error(isEs ? 'No se pudo copiar al portapapeles' : 'Failed to copy text');
     }
   };
 
   const handleDownloadWord = async () => {
-    if (!extractedText) {
+    if (!fullMergedText.trim()) {
       toast.error(
         isEs
           ? 'No hay texto reconocido disponible para Word.'
@@ -433,7 +647,7 @@ export default function PdfOcr() {
     setIsGeneratingDocx(true);
     try {
       const filePrefix = file?.name.replace(/\.[^/.]+$/, '') || 'Documento';
-      const docxBlob = await createDocxFromOcrText(extractedText, {
+      const docxBlob = await createDocxFromOcrText(fullMergedText, {
         title: metaTitle || filePrefix,
         author: metaAuthor || 'PDFBlack',
         subject:
@@ -461,29 +675,229 @@ export default function PdfOcr() {
     }
   };
 
-  const parseSelectedPages = useCallback((): Set<number> => {
-    const selected = new Set<number>();
-    if (pageScope === 'all') {
-      for (let i = 1; i <= totalPages; i++) selected.add(i);
-      return selected;
-    }
-    const parts = customPageRange.split(',');
-    parts.forEach((part) => {
-      const t = part.trim();
-      if (t.includes('-')) {
-        const [s, ee] = t.split('-').map(Number);
-        if (!isNaN(s) && !isNaN(ee))
-          for (let i = Math.min(s, ee); i <= Math.max(s, ee); i++)
-            if (i >= 1 && i <= totalPages) selected.add(i);
-      } else {
-        const n = Number(t);
-        if (!isNaN(n) && n >= 1 && n <= totalPages) selected.add(n);
-      }
-    });
-    return selected;
-  }, [pageScope, customPageRange, totalPages]);
+  const handleDownloadTxt = () => {
+    if (!fullMergedText.trim()) return;
+    const filePrefix = file?.name.replace(/\.[^/.]+$/, '') || 'Documento';
+    const blob = new Blob([fullMergedText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filePrefix}_TextoExtraido.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
 
-  // ── Execute OCR via Enterprise Worker ──
+  const handlePrimaryDownload = () => {
+    if (!completedResult) return;
+    const a = document.createElement('a');
+    a.href = completedResult.downloadUrl;
+    a.download = completedResult.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  // Páginas seleccionadas para OCR
+  const selectedPagesSet = useMemo(() => {
+    if (pageScope === 'all') {
+      const s = new Set<number>();
+      for (let i = 1; i <= totalPages; i++) s.add(i);
+      return s;
+    }
+    if (pageScope === 'current') {
+      return totalPages > 0 ? new Set([currentViewPage]) : new Set<number>();
+    }
+    return parseOcrPageRange(customPageRange, totalPages);
+  }, [pageScope, customPageRange, totalPages, currentViewPage]);
+
+  // Búsqueda en vivo dentro de los resultados OCR
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const searchMatchingPages = useMemo(() => {
+    if (!normalizedQuery) return [];
+    return Object.values(ocrPagesData)
+      .filter((pg) => pg.text.toLowerCase().includes(normalizedQuery))
+      .map((pg) => pg.pageNum)
+      .sort((a, b) => a - b);
+  }, [ocrPagesData, normalizedQuery]);
+
+  const currentPageOcr = ocrPagesData[currentViewPage];
+  const currentSearchMatchCount = useMemo(() => {
+    if (!normalizedQuery || !currentPageOcr) return 0;
+    return currentPageOcr.words.filter((w) => w.text.toLowerCase().includes(normalizedQuery))
+      .length;
+  }, [normalizedQuery, currentPageOcr]);
+
+  const handleCancelOcr = () => {
+    if (workerRef.current) {
+      workerRef.current.terminate();
+      workerRef.current = null;
+    }
+    setIsProcessing(false);
+    setActivePageInOcr(null);
+    setProgressMsg('');
+    toast.info(isEs ? 'Proceso OCR cancelado' : 'OCR process canceled');
+  };
+
+  const handleRotateCurrentPage = () => {
+    const nextRot = ((manualRotations[currentViewPage] || 0) + 90) % 360;
+    setManualRotations((prev) => ({ ...prev, [currentViewPage]: nextRot }));
+    // Clear stale bounding box overlay for this page since orientation changed
+    setOcrPagesData((prev) => {
+      if (!prev[currentViewPage]) return prev;
+      const copy = { ...prev };
+      delete copy[currentViewPage];
+      return copy;
+    });
+  };
+
+  const renderEngineSelector = (variant: 'banner' | 'compact') => {
+    const isBanner = variant === 'banner';
+    const engines = [
+      {
+        id: 'tesseract' as const,
+        name: 'Tesseract v5',
+        tech: 'LSTM • WASM',
+        badge: isEs ? 'Recomendado para textos' : 'Best for text',
+        badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+        shortDesc: isEs
+          ? 'Ideal para libros, contratos, actas y documentos de texto estándar.'
+          : 'Ideal for books, contracts, deeds, and standard text documents.',
+        detailDesc: isEs
+          ? 'Soporta +100 idiomas (incluido Español + Inglés), modo numérico para cifras y carga rápida con máxima estabilidad.'
+          : 'Supports 100+ languages (incl. Spanish + English), numeric mode for figures, and fast, stable loading.',
+        licenseLabel: isEs ? 'Gratis • Apache-2.0' : 'Free • Apache-2.0',
+      },
+      {
+        id: 'paddleocr' as const,
+        name: 'PaddleOCR AI',
+        tech: 'ONNX Deep Learning',
+        badge: isEs ? 'Mejor en tablas y sellos' : 'Best for tables & stamps',
+        badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        shortDesc: isEs
+          ? 'Ideal para facturas con tablas, formularios, sellos y fotos inclinadas.'
+          : 'Ideal for invoices with tables, forms, stamps, and angled photos.',
+        detailDesc: isEs
+          ? 'Red neuronal moderna (DBNet + SVTR) muy precisa en diseños complejos. Si no puede descargar el modelo, cambia a Tesseract.'
+          : 'Modern neural network (DBNet + SVTR) with high accuracy on complex layouts. Auto-falls back to Tesseract if offline.',
+        licenseLabel: isEs ? 'Gratis • MIT' : 'Free • MIT',
+      },
+    ];
+
+    return (
+      <div
+        className={
+          isBanner
+            ? 'w-full bg-gradient-to-b from-[#15151c] to-[#0d0d12] border border-zinc-700/90 rounded-3xl p-4 sm:p-6 mb-5 shadow-2xl font-mono relative overflow-hidden'
+            : 'space-y-2'
+        }
+      >
+        {isBanner && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-zinc-800">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-white shrink-0">
+                <Cpu className="w-4 h-4 text-sky-400" />
+              </div>
+              <div>
+                <h2 className="text-xs sm:text-sm font-extrabold text-white font-sans uppercase tracking-wide">
+                  {isEs
+                    ? '1. Elige el Motor de Reconocimiento OCR'
+                    : '1. Choose Your OCR Recognition Engine'}
+                </h2>
+                <p className="text-[11px] text-zinc-400">
+                  {isEs
+                    ? 'Ambos motores son gratuitos, de código abierto y se ejecutan 100% en tu navegador.'
+                    : 'Both engines are free, open-source, and run 100% locally in your browser.'}
+                </p>
+              </div>
+            </div>
+            <span className="self-start sm:self-center text-[10px] font-bold px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 whitespace-nowrap">
+              ✓ {isEs ? '100% Gratis • Sin límites' : '100% Free • Unlimited'}
+            </span>
+          </div>
+        )}
+
+        {!isBanner && (
+          <label className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold flex items-center justify-between">
+            <span className="flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-white" />
+              {isEs ? 'Motor OCR (Gratis / Local):' : 'OCR Engine (Free / Local):'}
+            </span>
+          </label>
+        )}
+
+        <div
+          className={`grid ${isBanner ? 'grid-cols-1 md:grid-cols-2 gap-3.5' : 'grid-cols-1 sm:grid-cols-2 gap-2'}`}
+        >
+          {engines.map((eng) => {
+            const selected = ocrEngine === eng.id;
+            return (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => setOcrEngine(eng.id)}
+                className={`text-left rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+                  isBanner ? 'p-4' : 'p-2.5'
+                } ${
+                  selected
+                    ? 'bg-zinc-800/95 border-white text-white shadow-[0_0_20px_rgba(255,255,255,0.08)] ring-1 ring-white/40'
+                    : 'bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:border-zinc-600 hover:bg-zinc-900'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                          selected ? 'border-white bg-white' : 'border-zinc-600'
+                        }`}
+                      >
+                        {selected && <span className="w-1.5 h-1.5 rounded-full bg-black" />}
+                      </span>
+                      <span
+                        className={`font-extrabold text-white truncate ${isBanner ? 'text-sm font-sans' : 'text-xs'}`}
+                      >
+                        {eng.name}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[9px] px-2 py-0.5 rounded-full border font-bold whitespace-nowrap ${eng.badgeClass}`}
+                    >
+                      {eng.badge}
+                    </span>
+                  </div>
+
+                  <p
+                    className={`${isBanner ? 'text-xs text-zinc-200 mb-1.5' : 'text-[10px] text-zinc-300'} leading-snug`}
+                  >
+                    {eng.shortDesc}
+                  </p>
+
+                  {isBanner && (
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">{eng.detailDesc}</p>
+                  )}
+                </div>
+
+                <div
+                  className={`flex items-center justify-between gap-2 ${
+                    isBanner
+                      ? 'mt-3 pt-2.5 border-t border-zinc-700/60 text-[10px]'
+                      : 'mt-2 pt-1.5 border-t border-zinc-800 text-[9px]'
+                  } text-zinc-400`}
+                >
+                  <span className="font-bold text-zinc-300">{eng.tech}</span>
+                  <span className="text-emerald-400 font-semibold">{eng.licenseLabel}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  // Ejecutar OCR con streaming en tiempo real página por página
   const executeOcr = async () => {
     if (!file) {
       toast.error(
@@ -491,19 +905,27 @@ export default function PdfOcr() {
       );
       return;
     }
+    if (selectedPagesSet.size === 0) {
+      toast.error(
+        isEs ? 'El rango de páginas seleccionado no es válido.' : 'Selected page range is invalid.',
+      );
+      return;
+    }
+
     setIsProcessing(true);
     setProgressPercent(2);
     setProgressMsg(
       isEs ? 'Iniciando motor OCR Enterprise...' : 'Starting Enterprise OCR engine...',
     );
-    setExtractedText('');
     setProcessedPages(new Set());
+    setOcrPagesData({});
+    setEditedPageTexts({});
+    setCompletedResult(null);
 
     try {
       const buffer = await file.arrayBuffer();
       const filePrefix = file.name.replace(/\.[^/.]+$/, '');
 
-      // Terminate previous worker if any
       if (workerRef.current) {
         workerRef.current.terminate();
         workerRef.current = null;
@@ -514,6 +936,13 @@ export default function PdfOcr() {
       });
       workerRef.current = worker;
 
+      const resolvedRange =
+        pageScope === 'current'
+          ? `${currentViewPage}`
+          : pageScope === 'custom'
+            ? customPageRange
+            : `1-${totalPages}`;
+
       worker.onmessage = async (ev: MessageEvent<OcrWorkerResult>) => {
         const msg = ev.data;
         if (msg.type === 'progress') {
@@ -521,22 +950,36 @@ export default function PdfOcr() {
           setProgressMsg(msg.message);
           if (msg.currentPage) {
             setActivePageInOcr(msg.currentPage);
-            setProcessedPages((prev) => {
-              const next = new Set(prev);
-              for (let p = 1; p < msg.currentPage!; p++) next.add(p);
-              return next;
-            });
           }
-        } else if (msg.type === 'success') {
-          setExtractedText(msg.extractedText);
-          setActivePageInOcr(null);
+          if (msg.fallbackToTesseract) {
+            toast.warning(msg.message);
+          }
+        } else if (msg.type === 'page_complete') {
+          setOcrPagesData((prev) => ({
+            ...prev,
+            [msg.pageNum]: {
+              pageNum: msg.pageNum,
+              text: msg.text,
+              words: msg.words,
+              confidence: msg.confidence,
+              deskewAngle: msg.deskewAngle,
+              canvasW: msg.canvasW,
+              canvasH: msg.canvasH,
+            },
+          }));
+          setEditedPageTexts((prev) => ({
+            ...prev,
+            [msg.pageNum]: msg.text,
+          }));
           setProcessedPages((prev) => {
             const next = new Set(prev);
-            for (let p = 1; p <= totalPages; p++) next.add(p);
+            next.add(msg.pageNum);
             return next;
           });
+          setRightTab('text');
+        } else if (msg.type === 'success') {
+          setActivePageInOcr(null);
 
-          // Save result for authorized download card
           const mimeMap: Record<string, string> = {
             pdf: 'application/pdf',
             docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -555,7 +998,7 @@ export default function PdfOcr() {
                 subject:
                   metaSubject ||
                   (isEs ? 'Reconocimiento Óptico OCR' : 'Optical Character Recognition'),
-                engineName: ocrEngine === 'paddleocr' ? 'PaddleOCR AI' : 'Tesseract v5',
+                engineName: msg.stats?.ocrEngine || 'Tesseract v5',
               });
               downloadFilename = `${filePrefix}_OCR_Editable.docx`;
             } catch (docErr) {
@@ -572,24 +1015,27 @@ export default function PdfOcr() {
 
           const url = URL.createObjectURL(blob);
           const sizeFormatted = formatFileSize(blob.size);
-          const processedCount = selectedPagesSet.size;
           const langName = LANG_LABELS[ocrLang]?.[isEs ? 'es' : 'en'] || ocrLang;
 
           setCompletedResult({
             downloadUrl: url,
             filename: downloadFilename,
             fileSize: sizeFormatted,
-            outputFormat: msg.outputFormat as any,
+            outputFormat: msg.outputFormat as 'pdf' | 'docx' | 'txt' | 'json',
             rawBlob: blob,
-            processedPagesCount: processedCount,
+            processedPagesCount: msg.stats?.totalPages || selectedPagesSet.size,
             ocrLanguageName: langName,
             stats: msg.stats,
           });
+          setRightTab('text');
+          setShowWordOverlay(true);
+          setIsFullscreen(false);
+          setShowShareView(true);
 
           toast.success(
             isEs
-              ? '¡OCR Enterprise completado! Tu archivo está listo para descargar.'
-              : 'Enterprise OCR completed! Your file is ready for download.',
+              ? '¡OCR completado! Tu documento está listo para descargar.'
+              : 'OCR completed! Your document is ready to download.',
           );
           setIsProcessing(false);
           setProgressMsg('');
@@ -598,6 +1044,7 @@ export default function PdfOcr() {
         } else if (msg.type === 'error') {
           toast.error(isEs ? `Error de OCR: ${msg.message}` : `OCR error: ${msg.message}`);
           setIsProcessing(false);
+          setActivePageInOcr(null);
           setProgressMsg('');
           worker.terminate();
           workerRef.current = null;
@@ -610,34 +1057,35 @@ export default function PdfOcr() {
         ocrLang,
         ocrEngine,
         outputFormat,
-        pageScope,
-        customPageRange,
+        pageScope: pageScope === 'all' ? 'all' : 'custom',
+        customPageRange: resolvedRange,
         totalPages,
         textOpacity,
         numericMode,
         enhanceContrast,
         autoDeskew,
+        manualRotations,
         metaTitle: metaTitle || `${filePrefix} — OCR`,
         metaAuthor: metaAuthor || '',
         metaSubject: metaSubject || (isEs ? 'Documento con OCR' : 'OCR Document'),
-        pdfPassword: pdfPassword || undefined,
+        pdfPassword: submittedPassword,
+        langUi: isEs ? 'es' : 'en',
       };
 
       worker.postMessage(workerOpts, [buffer]);
-    } catch (err: any) {
-      toast.error(isEs ? `Error: ${err.message}` : `Error: ${err.message}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      toast.error(isEs ? `Error: ${message}` : `Error: ${message}`);
       setIsProcessing(false);
+      setActivePageInOcr(null);
       setProgressMsg('');
     }
   };
 
-  const selectedPagesSet = parseSelectedPages();
-
-  // ── RENDER ──
   return (
     <div
       ref={topContainerRef}
-      className="w-full max-w-7xl mx-auto min-h-[calc(100vh-100px)] flex flex-col justify-start"
+      className="w-full max-w-[1440px] mx-auto min-h-[calc(100vh-100px)] flex flex-col justify-start"
     >
       <input
         type="file"
@@ -647,8 +1095,8 @@ export default function PdfOcr() {
         onChange={handleFileChange}
       />
 
-      {/* HEADER DE HERRAMIENTA */}
-      <div className="w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#0d0d12] border border-zinc-700 px-6 py-4 rounded-2xl mb-6 shadow-2xl font-mono relative overflow-hidden">
+      {/* HEADER SUPERIOR */}
+      <div className="w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#0d0d12] border border-zinc-700 px-5 sm:px-6 py-4 rounded-2xl mb-5 shadow-2xl font-mono relative overflow-hidden">
         <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
         <div className="flex items-center gap-4">
           <Link
@@ -672,15 +1120,22 @@ export default function PdfOcr() {
             </ToolPageHeading>
           </div>
         </div>
+
         {file && (
-          <div className="flex items-center gap-3">
-            <div className="bg-zinc-900 border border-zinc-700 px-4 py-2 rounded-xl flex items-center gap-2.5 shadow-sm text-xs font-mono text-white">
-              <FileText className="w-4 h-4 text-zinc-300" />
-              <span className="truncate max-w-[180px] sm:max-w-[280px] font-semibold">
+          <div className="flex items-center gap-2.5">
+            <div className="bg-zinc-900 border border-zinc-700 px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-sm text-xs font-mono text-white">
+              <FileText className="w-4 h-4 text-zinc-300 shrink-0" />
+              <span className="truncate max-w-[180px] sm:max-w-[260px] font-semibold">
                 {file.name}
               </span>
+              {totalPages > 0 && (
+                <span className="text-[10px] text-zinc-400 hidden md:inline">
+                  • {totalPages} {isEs ? 'págs' : 'pgs'}
+                </span>
+              )}
             </div>
             <button
+              type="button"
               onClick={handleRemoveFile}
               className="p-2 bg-zinc-900 hover:bg-red-500/20 text-zinc-400 hover:text-red-400 border border-zinc-700 rounded-xl transition-all cursor-pointer"
               title={isEs ? 'Quitar archivo' : 'Remove file'}
@@ -691,196 +1146,102 @@ export default function PdfOcr() {
         )}
       </div>
 
-      {/* CAJA SUPERIOR DE SELECCIÓN DE MOTOR OCR */}
-      {!completedResult && (
-        <div className="w-full bg-[#0d0d12] border border-zinc-700/80 rounded-2xl p-4 sm:p-5 mb-6 shadow-xl font-mono relative overflow-hidden">
-          <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="p-3 bg-zinc-900 border border-zinc-700 rounded-xl text-white shadow-inner flex-shrink-0">
-                <Cpu className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-wider font-sans">
-                    {isEs
-                      ? 'SELECCIONA EL MOTOR IA DE RECONOCIMIENTO:'
-                      : 'SELECT AI OCR ENGINE ARCHITECTURE:'}
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30">
-                    100% In-RAM · Zero-Knowledge
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                  {isEs
-                    ? 'Elige la arquitectura neuronal que procesará tu documento PDF:'
-                    : 'Choose the neural network architecture that will process your PDF document:'}
-                </p>
-              </div>
-            </div>
-
-            {/* Selector de Motores en dos tarjetas clicables */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto min-w-[320px] sm:min-w-[480px]">
-              {/* Opción 1: Tesseract v5 */}
-              <button
-                type="button"
-                onClick={() => setOcrEngine('tesseract')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 relative ${
-                  ocrEngine === 'tesseract'
-                    ? 'bg-zinc-800/95 border-white text-white shadow-[0_0_15px_rgba(255,255,255,0.1)] ring-1 ring-white/50'
-                    : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                }`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center flex-shrink-0 ${
-                    ocrEngine === 'tesseract'
-                      ? 'border-white bg-white text-black'
-                      : 'border-zinc-600 bg-transparent'
-                  }`}
-                >
-                  {ocrEngine === 'tesseract' && (
-                    <div className="w-1.5 h-1.5 rounded-full bg-black" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span className="font-bold text-xs text-white">Tesseract v5</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-700/80 text-zinc-300 font-mono">
-                      LSTM Standard
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 leading-tight">
-                    {isEs
-                      ? 'Ultraligero, 100+ idiomas y documentos estándar.'
-                      : 'Ultra-light, 100+ languages & standard docs.'}
-                  </p>
-                </div>
-              </button>
-
-              {/* Opción 2: PaddleOCR AI */}
-              <button
-                type="button"
-                onClick={() => setOcrEngine('paddleocr')}
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 relative ${
-                  ocrEngine === 'paddleocr'
-                    ? 'bg-zinc-800/95 border-white text-white shadow-[0_0_15px_rgba(255,255,255,0.1)] ring-1 ring-white/50'
-                    : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                }`}
-              >
-                <div
-                  className={`w-4 h-4 rounded-full border mt-0.5 flex items-center justify-center flex-shrink-0 ${
-                    ocrEngine === 'paddleocr'
-                      ? 'border-white bg-white text-black'
-                      : 'border-zinc-600 bg-transparent'
-                  }`}
-                >
-                  {ocrEngine === 'paddleocr' && (
-                    <div className="w-1.5 h-1.5 rounded-full bg-black" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-0.5">
-                    <span className="font-bold text-xs text-white">PaddleOCR AI</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-                      ONNX Deep Learning
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 leading-tight">
-                    {isEs
-                      ? 'Alta fidelidad en tablas, sellos y expedientes escaneados.'
-                      : 'High fidelity for tables, stamps & scanned files.'}
-                  </p>
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* DROP ZONE */}
+      {/* PANTALLA DE CARGA (SELECCIÓN VISIBLE DE MOTOR + DROPZONE) */}
       {!file ? (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          onClick={() => fileInputRef.current?.click()}
-          onDragOver={handleDropzoneDragOver}
-          onDragLeave={handleDropzoneDragLeave}
-          onDrop={handleDropzoneDrop}
-          className={`w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border ${
-            isDropzoneDragging
-              ? 'border-white bg-zinc-900/50'
-              : 'border-zinc-600 hover:border-white'
-          } rounded-3xl p-12 lg:p-16 flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden group cursor-pointer transition-all duration-300 min-h-[500px]`}
-        >
-          <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
-          <div className="bg-zinc-900 p-6 rounded-2xl border border-zinc-700 group-hover:border-white group-hover:scale-105 transition-all text-white mb-6 shadow-md">
-            <ScanText className="w-12 h-12 text-white" />
-          </div>
+        <div className="w-full">
+          {renderEngineSelector('banner')}
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 bg-zinc-800 border border-zinc-600 rounded-full text-zinc-300 text-xs font-mono mb-4">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>
-              {isEs
-                ? 'Motor de Reconocimiento OCR Enterprise v5.0 • 100% Local'
-                : 'Enterprise OCR Engine v5.0 • 100% Local'}
-            </span>
-          </div>
-
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight mb-3 font-sans max-w-3xl leading-tight uppercase">
-            {isEs
-              ? 'Convierte PDF Escaneado en Texto Buscable con OCR'
-              : 'Make Scanned PDFs Searchable with Free Online OCR'}
-          </h2>
-          <p className="text-zinc-400 text-xs sm:text-sm font-mono mb-8 max-w-xl leading-relaxed">
-            {isEs
-              ? 'Reconocimiento óptico de caracteres (OCR) 100% privado en tu navegador. Extrae texto, busca con Ctrl+F y genera PDFs Sandwich sin subir archivos.'
-              : '100% private in-browser optical character recognition (OCR). Extract text, search with Ctrl+F, and create Searchable PDF Sandwich files with zero cloud uploads.'}
-          </p>
-
-          <button
-            type="button"
-            className="bg-white text-black hover:bg-zinc-100 font-bold px-8 py-3.5 rounded-full font-sans text-xs sm:text-sm transition-all shadow-[0_0_20px_rgba(255,255,255,0.2)] flex items-center gap-2 cursor-pointer hover:scale-105"
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDropzoneDragging(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDropzoneDragging(false);
+            }}
+            onDrop={handleDropzoneDrop}
+            className={`w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border ${
+              isDropzoneDragging
+                ? 'border-white bg-zinc-900/50'
+                : 'border-zinc-600 hover:border-white'
+            } rounded-3xl p-10 sm:p-14 flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden group cursor-pointer transition-all duration-300 min-h-[430px]`}
           >
-            <Plus className="w-4 h-4 text-black" />
-            <span>{isEs ? 'Seleccionar Archivo PDF' : 'Select PDF File'}</span>
-          </button>
+            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+            <div className="bg-zinc-900 p-5 rounded-2xl border border-zinc-700 group-hover:border-white group-hover:scale-105 transition-all text-white mb-5 shadow-md">
+              <ScanText className="w-11 h-11 text-white" />
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-10 w-full max-w-2xl font-mono text-left">
-            <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
-              <span className="text-emerald-400 font-bold text-xs block mb-1">
-                {isEs ? '✓ PDF Sandwich Buscable' : '✓ Searchable PDF Sandwich'}
-              </span>
-              <span className="text-zinc-400 text-[11px] leading-tight">
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-zinc-800 border border-zinc-600 rounded-full text-zinc-300 text-xs font-mono mb-4">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span>
                 {isEs
-                  ? 'Capa de texto invisible debajo de la imagen original para buscar con Ctrl+F y copiar.'
-                  : 'Invisible text layer beneath original scan to search with Ctrl+F and copy words.'}
+                  ? `Motor activo: ${ocrEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)'} • 100% Local`
+                  : `Active engine: ${ocrEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)'} • 100% Local`}
               </span>
             </div>
-            <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
-              <span className="text-emerald-400 font-bold text-xs block mb-1">
-                {isEs ? '✓ Auto-Deskew & Binarización Otsu' : '✓ Auto-Deskew & Otsu Binarization'}
-              </span>
-              <span className="text-zinc-400 text-[11px] leading-tight">
-                {isEs
-                  ? 'Corrige documentos torcidos y purifica sombras oscuras para máxima tasa de acierto.'
-                  : 'Corrects tilted scans and eliminates shadows for maximum accuracy.'}
-              </span>
+
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight mb-3 font-sans max-w-3xl leading-tight uppercase">
+              {isEs
+                ? 'Convierte PDF Escaneado en Texto Buscable y Editable'
+                : 'Make Scanned PDFs Searchable & Editable with OCR'}
+            </h2>
+            <p className="text-zinc-400 text-xs sm:text-sm font-mono mb-7 max-w-xl leading-relaxed">
+              {isEs
+                ? 'Reconoce texto en vivo página por página, visualiza las palabras detectadas sobre el escaneo, edita el resultado y exporta a PDF Buscable (Ctrl+F), Word (.docx), TXT o JSON sin subir nada a la nube.'
+                : 'Recognize text live page by page, inspect detected words right over the scan, edit output, and export Searchable PDF, Word (.docx), TXT, or JSON 100% locally.'}
+            </p>
+
+            <button
+              type="button"
+              className="bg-white text-black hover:bg-zinc-100 font-bold px-8 py-3.5 rounded-full font-sans text-xs sm:text-sm transition-all shadow-[0_0_20px_rgba(255,255,255,0.2)] flex items-center gap-2 cursor-pointer hover:scale-105"
+            >
+              <Plus className="w-4 h-4 text-black" />
+              <span>{isEs ? '2. Seleccionar Archivo PDF' : '2. Select PDF File'}</span>
+            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-9 w-full max-w-3xl font-mono text-left">
+              <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
+                <span className="text-emerald-400 font-bold text-xs block mb-1">
+                  {isEs ? '✓ Inspector Visual en Vivo' : '✓ Live Visual Inspector'}
+                </span>
+                <span className="text-zinc-400 text-[11px] leading-tight">
+                  {isEs
+                    ? 'Compara el escaneo original lado a lado con el texto detectado, busca palabras y edita antes de exportar.'
+                    : 'Compare original scans side-by-side with recognized text, search words, and edit before export.'}
+                </span>
+              </div>
+              <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
+                <span className="text-emerald-400 font-bold text-xs block mb-1">
+                  {isEs ? '✓ Auto-Deskew & Binarización' : '✓ Auto-Deskew & Binarization'}
+                </span>
+                <span className="text-zinc-400 text-[11px] leading-tight">
+                  {isEs
+                    ? 'Endereza hojas inclinadas, rota páginas de lado y limpia sombras oscuras con algoritmo Otsu.'
+                    : 'Straightens tilted sheets, rotates sideways scans, and cleans dark shadows via Otsu.'}
+                </span>
+              </div>
+              <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
+                <span className="text-emerald-400 font-bold text-xs block mb-1">
+                  {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
+                </span>
+                <span className="text-zinc-400 text-[11px] leading-tight">
+                  {isEs
+                    ? 'Tus documentos confidenciales nunca salen de tu ordenador; todo corre en WebAssembly local.'
+                    : 'Confidential documents never leave your device; everything runs in local WebAssembly.'}
+                </span>
+              </div>
             </div>
-            <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
-              <span className="text-emerald-400 font-bold text-xs block mb-1">
-                {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
-              </span>
-              <span className="text-zinc-400 text-[11px] leading-tight">
-                {isEs
-                  ? 'Documentos confidenciales procesados 100% en WebAssembly en tu navegador sin servidores.'
-                  : 'Confidential documents processed 100% locally in WebAssembly with zero uploads.'}
-              </span>
-            </div>
-          </div>
-        </motion.div>
-      ) : completedResult ? (
-        /* PANTALLA DEDICADA DE ÉXITO ULTRA-PREMIUM CON COMPARTIR EN WHATSAPP / TELEGRAM / DRIVE */
-        <div ref={successContainerRef} className="w-full">
+          </motion.div>
+        </div>
+      ) : completedResult && showShareView ? (
+        /* VISTA COMPLETA DE DESCARGA Y COMPARTIR (QR, DRIVE, WHATSAPP) */
+        <div className="w-full space-y-4">
           <FoliarSuccessView
             completedResult={{
               downloadUrl: completedResult.downloadUrl,
@@ -895,7 +1256,7 @@ export default function PdfOcr() {
             totalPages={completedResult.processedPagesCount || totalPages}
             modeText={
               completedResult.stats?.ocrEngine ||
-              (ocrEngine === 'paddleocr' ? 'PaddleOCR AI Neural Engine' : 'Tesseract OCR v5 Engine')
+              (ocrEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract v5 (LSTM)')
             }
             toolName={isEs ? 'Reconocimiento OCR PDF' : 'PDF OCR Recognition'}
             badgeText={isEs ? 'OCR Completado' : 'OCR Completed'}
@@ -907,12 +1268,18 @@ export default function PdfOcr() {
                 ? isEs
                   ? 'Descargar Documento Word (.DOCX)'
                   : 'Download Word Document (.DOCX)'
-                : isEs
-                  ? 'Descargar PDF con OCR'
-                  : 'Download Searchable PDF'
+                : completedResult.outputFormat === 'pdf'
+                  ? isEs
+                    ? 'Descargar PDF con OCR'
+                    : 'Download Searchable PDF'
+                  : isEs
+                    ? `Descargar .${completedResult.outputFormat.toUpperCase()}`
+                    : `Download .${completedResult.outputFormat.toUpperCase()}`
             }
             shareSubject={isEs ? 'documento con capa OCR' : 'OCR searchable document'}
-            fallbackUrl="https://pdf-black.com/editar/ocr"
+            fallbackUrl={
+              isEs ? 'https://pdf-black.com/editar/ocr' : 'https://pdf-black.com/en/ocr-pdf'
+            }
             metricBadge={
               file && completedResult?.rawBlob ? (
                 <span className="px-2 py-0.5 bg-blue-500/10 border border-blue-500/30 text-blue-300 rounded font-bold font-mono">
@@ -921,46 +1288,40 @@ export default function PdfOcr() {
               ) : null
             }
             extraActions={
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 font-mono text-xs">
-                <div className="flex items-center gap-2 text-zinc-300">
-                  <Sparkles className="w-4 h-4 text-[#FAF6EE]" />
-                  <span className="font-bold text-white">
-                    {isEs
-                      ? 'Formatos Adicionales de Reconocimiento:'
-                      : 'Additional Recognition Formats:'}
-                  </span>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                <button
+                  type="button"
+                  onClick={() => setShowShareView(false)}
+                  className="px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>{isEs ? 'Volver al Inspector OCR' : 'Back to OCR Inspector'}</span>
+                </button>
                 <div className="flex items-center gap-2 flex-wrap">
                   {completedResult.outputFormat !== 'docx' && (
                     <button
                       type="button"
-                      onClick={handleDownloadWord}
+                      onClick={() => void handleDownloadWord()}
                       disabled={isGeneratingDocx}
-                      className="px-4 py-2.5 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 hover:text-white border border-blue-500/40 hover:border-blue-400 rounded-xl font-bold transition-all flex items-center gap-2 cursor-pointer shadow-sm disabled:opacity-50"
-                      title={
-                        isEs
-                          ? 'Generar y descargar documento Word editable (.docx)'
-                          : 'Generate and download editable Word document (.docx)'
-                      }
+                      className="px-3.5 py-2 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       {isGeneratingDocx ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : (
-                        <FileDown className="w-3.5 h-3.5 text-blue-400" />
+                        <FileDown className="w-3.5 h-3.5" />
                       )}
-                      <span>{isEs ? 'Descargar en Word (.DOCX)' : 'Download in Word (.DOCX)'}</span>
+                      <span>{isEs ? 'Exportar Word (.DOCX)' : 'Export Word (.DOCX)'}</span>
                     </button>
                   )}
-
                   <button
                     type="button"
-                    onClick={handleCopyText}
-                    className="px-3.5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    onClick={() => void handleCopyText()}
+                    className="px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-xl font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {copied ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#FAF6EE]" />
+                      <Copy className="w-3.5 h-3.5" />
                     )}
                     <span>
                       {copied ? (isEs ? 'Copiado' : 'Copied') : isEs ? 'Copiar Texto' : 'Copy Text'}
@@ -973,805 +1334,998 @@ export default function PdfOcr() {
           />
         </div>
       ) : (
-        /* ══════════════════════════════════════════════════════════════════════════
-           LAYOUT APILADO ENTERPRISE: VISOR ARRIBA Y PANEL DE CONTROL DEBAJO
-        ══════════════════════════════════════════════════════════════════════════ */
-        <div className="w-full flex flex-col gap-6">
-          {/* BANNER INFORMATIVO DE HEURÍSTICA DE DETECCIÓN DE TEXTO */}
+        /* ── STUDIO DUAL-PANE OCR (VISOR AMPLIO + CONFIGURACIÓN / TEXTO EDITABLE) ── */
+        <div className="w-full space-y-4">
+          {/* AVISO INTELIGENCIA DOCUMENTAL (SI YA TIENE TEXTO NATIVO) */}
           {hasNativeText && !dismissedNativeTextWarning && (
-            <motion.div
-              initial={{ opacity: 0, y: -5 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-zinc-900/90 border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg font-mono text-xs"
-            >
+            <div className="bg-zinc-900/90 border border-amber-500/30 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg font-mono text-xs">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-400 flex-shrink-0">
+                <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-400 shrink-0">
                   <Lightbulb className="w-4 h-4" />
                 </div>
                 <div>
                   <span className="text-white font-bold block">
-                    {isEs ? 'Aviso de Inteligencia Documental:' : 'Document Intelligence Notice:'}
+                    {isEs ? 'Texto digital ya detectado:' : 'Native digital text detected:'}
                   </span>
-                  <span className="text-zinc-400 text-[11px] leading-relaxed">
+                  <span className="text-zinc-400 text-[11px]">
                     {isEs
-                      ? `Este archivo parece contener texto digital nativo (~${avgNativeChars} caracteres/pág). No es indispensable aplicar OCR a menos que desees indexar sellos, firmas manuscritas o páginas escaneadas adicionales.`
-                      : `This file appears to have native digital text (~${avgNativeChars} chars/page). OCR is not strictly required unless you wish to index embedded scanned stamps or signatures.`}
+                      ? `Este PDF ya tiene ~${avgNativeChars} caracteres/pág seleccionables. Usa OCR solo si contiene imágenes o sellos escaneados sin texto.`
+                      : `This PDF already contains ~${avgNativeChars} selectable chars/page. Run OCR only for embedded scanned images or stamps.`}
                   </span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDismissedNativeTextWarning(true)}
-                className="self-end sm:self-center px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white rounded-xl text-[11px] transition-all cursor-pointer border border-zinc-700 flex-shrink-0 font-bold"
+                className="self-end sm:self-center px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-[11px] font-bold border border-zinc-700 cursor-pointer shrink-0"
               >
-                {isEs ? 'Entendido, continuar' : 'Got it, continue'}
+                {isEs ? 'Entendido' : 'Dismiss'}
               </button>
-            </motion.div>
+            </div>
           )}
 
-          {/* ══════════════════════════════════════════════════════════════════
-              SECCIÓN 1: VISOR DE DOCUMENTO ESCANEADO (ANCHO COMPLETO ARRIBA)
-          ══════════════════════════════════════════════════════════════════ */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-6 shadow-2xl flex flex-col h-[560px] lg:h-[640px] overflow-hidden relative"
-          >
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
-
-            {/* CABECERA DEL VISOR CON NAVEGACIÓN Y ZOOM */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3 pb-3 border-b border-zinc-800 font-mono text-xs text-zinc-400 font-bold shrink-0">
-              <div className="flex items-center gap-2 text-zinc-200 text-xs font-bold">
-                <ScanText className="w-4 h-4 text-white" />
-                <span>
-                  {isEs ? '001 / VISOR DE DOCUMENTO ESCANEADO' : '001 / SCANNED DOCUMENT VIEWER'}
-                </span>
+          {/* BARRA DE RESULTADO RÁPIDO CUANDO TERMINA EL OCR */}
+          {completedResult && (
+            <div className="bg-emerald-950/35 border border-emerald-500/40 rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 font-mono text-xs shadow-xl">
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-emerald-500/20 border border-emerald-500/40 rounded-xl text-emerald-400 shrink-0">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-white font-extrabold text-xs sm:text-sm font-sans">
+                      {isEs ? '¡OCR Completado!' : 'OCR Complete!'}
+                    </span>
+                    {completedResult.stats && (
+                      <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-full">
+                        {completedResult.stats.totalWords} {isEs ? 'palabras' : 'words'} •{' '}
+                        {completedResult.stats.avgConfidence.toFixed(0)}%{' '}
+                        {isEs ? 'confianza' : 'confidence'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-zinc-300 mt-0.5">
+                    {isEs
+                      ? 'Revisa las palabras resaltadas en el visor o edita el texto a la derecha antes de descargar.'
+                      : 'Inspect highlighted words in the viewer or edit the text on the right before downloading.'}
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
-                {/* BOTÓN REALCE DE CONTRASTE / NITIDEZ HD */}
                 <button
                   type="button"
-                  onClick={() => setViewerHighContrast((v) => !v)}
-                  className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
-                    viewerHighContrast
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-                      : 'bg-zinc-900 border-zinc-700 text-zinc-400 hover:text-white'
-                  }`}
-                  title={
-                    isEs
-                      ? 'Realzar contraste para ver texto tenue o escaneado con poca tinta'
-                      : 'Enhance contrast for faint or washed out scanned text'
-                  }
+                  onClick={handlePrimaryDownload}
+                  className="px-4 py-2 bg-white hover:bg-zinc-200 text-black font-extrabold rounded-xl text-xs font-sans flex items-center gap-1.5 cursor-pointer shadow-lg"
                 >
-                  <Contrast className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">
-                    {viewerHighContrast
-                      ? isEs
-                        ? 'Nitidez: ON'
-                        : 'Sharp: ON'
-                      : isEs
-                        ? 'Nitidez: OFF'
-                        : 'Sharp: OFF'}
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {isEs
+                      ? `Descargar .${completedResult.outputFormat.toUpperCase()}`
+                      : `Download .${completedResult.outputFormat.toUpperCase()}`}
                   </span>
                 </button>
-
-                {/* ZOOM CONTROLS CON MODOS ANCHO Y PÁGINA */}
-                <div className="flex items-center bg-zinc-900 border border-zinc-700 rounded-xl p-0.5 gap-0.5 shadow-inner">
+                {completedResult.outputFormat !== 'docx' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setZoomMode('custom');
-                      setZoomPercent((p) => Math.max(50, p - 20));
-                    }}
-                    className="p-1 text-zinc-400 hover:text-white rounded transition-colors cursor-pointer"
-                    title={isEs ? 'Reducir zoom' : 'Zoom out'}
+                    onClick={() => void handleDownloadWord()}
+                    disabled={isGeneratingDocx}
+                    className="px-3 py-2 bg-blue-600/25 hover:bg-blue-600/40 text-blue-200 border border-blue-500/40 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
                   >
-                    <ZoomOut className="w-3.5 h-3.5" />
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>Word (.DOCX)</span>
                   </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowShareView(true)}
+                  className="px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>{isEs ? 'Compartir / QR / Drive' : 'Share / QR / Drive'}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
-                  <button
-                    type="button"
-                    onClick={() => setZoomMode('fit-width')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                      zoomMode === 'fit-width'
-                        ? 'bg-white text-black shadow'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                    title={
-                      isEs
-                        ? 'Ajustar al ancho (Lectura cómoda)'
-                        : 'Fit to width (Comfortable reading)'
-                    }
-                  >
-                    {isEs ? 'Ancho' : 'Width'}
-                  </button>
+          {/* WORKSPACE PRINCIPAL LADO A LADO */}
+          <div
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[100] bg-[#09090b] p-3 sm:p-4 flex flex-col gap-3 overflow-hidden'
+                : 'w-full grid grid-cols-1 xl:grid-cols-12 gap-5 items-start'
+            }
+          >
+            {/* COLUMNA IZQUIERDA: VISOR DE DOCUMENTO ESCANEADO + OVERLAY OCR */}
+            <div
+              className={
+                isFullscreen ? 'flex-1 min-h-0 flex flex-col' : 'xl:col-span-7 flex flex-col'
+              }
+            >
+              <div className="w-full flex-1 min-h-0 bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 rounded-3xl p-3.5 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col">
+                <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
 
-                  <button
-                    type="button"
-                    onClick={() => setZoomMode('fit-page')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
-                      zoomMode === 'fit-page'
-                        ? 'bg-white text-black shadow'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                    title={isEs ? 'Ajustar a la página entera' : 'Fit entire page'}
-                  >
-                    {isEs ? 'Página' : 'Page'}
-                  </button>
-
-                  <span className="text-[10px] text-zinc-300 font-bold px-1.5 min-w-[36px] text-center font-mono">
-                    {zoomMode === 'fit-width'
-                      ? '100%'
-                      : zoomMode === 'fit-page'
-                        ? 'Fit'
-                        : `${zoomPercent}%`}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setZoomMode('custom');
-                      setZoomPercent((p) => Math.min(250, p + 20));
-                    }}
-                    className="p-1 text-zinc-400 hover:text-white rounded transition-colors cursor-pointer"
-                    title={isEs ? 'Aumentar zoom' : 'Zoom in'}
-                  >
-                    <ZoomIn className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* PAGINACIÓN CON SALTO DIRECTO */}
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-700 px-2 py-1 rounded-xl text-xs font-mono text-white shadow-sm">
-                    <button
-                      type="button"
-                      disabled={currentViewPage <= 1}
-                      onClick={() => setCurrentViewPage(1)}
-                      className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-all"
-                      title={isEs ? 'Primera página' : 'First page'}
-                    >
-                      <ChevronsLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={currentViewPage <= 1}
-                      onClick={() => setCurrentViewPage((p) => Math.max(1, p - 1))}
-                      className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-all"
-                      title={isEs ? 'Página anterior' : 'Previous page'}
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-
-                    <div className="flex items-center gap-1 px-1">
-                      <span className="text-[11px] text-zinc-400 font-mono">
-                        {isEs ? 'Pág.' : 'Pg.'}
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={totalPages}
-                        value={pageInput}
-                        onChange={(e) => setPageInput(e.target.value)}
-                        onBlur={() => {
-                          const val = parseInt(pageInput);
-                          if (!isNaN(val) && val >= 1 && val <= totalPages) {
-                            setCurrentViewPage(val);
-                          } else {
-                            setPageInput(currentViewPage.toString());
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            const val = parseInt(pageInput);
+                {/* BARRA DE CONTROLES DEL VISOR */}
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-zinc-800 font-mono text-xs shrink-0">
+                  {/* Paginación */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <div className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-700 px-2 py-1 rounded-xl text-white">
+                      <button
+                        type="button"
+                        disabled={currentViewPage <= 1}
+                        onClick={() => setCurrentViewPage(1)}
+                        className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer"
+                        title={isEs ? 'Primera página' : 'First page'}
+                      >
+                        <ChevronsLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentViewPage <= 1}
+                        onClick={() => setCurrentViewPage((p) => Math.max(1, p - 1))}
+                        className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer"
+                        title={isEs ? 'Página anterior' : 'Previous page'}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="flex items-center gap-1 px-1.5">
+                        <input
+                          type="number"
+                          min={1}
+                          max={totalPages || 1}
+                          value={pageInput}
+                          onChange={(e) => setPageInput(e.target.value)}
+                          onBlur={() => {
+                            const val = parseInt(pageInput, 10);
                             if (!isNaN(val) && val >= 1 && val <= totalPages) {
                               setCurrentViewPage(val);
                             } else {
                               setPageInput(currentViewPage.toString());
                             }
-                          }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              const val = parseInt(pageInput, 10);
+                              if (!isNaN(val) && val >= 1 && val <= totalPages) {
+                                setCurrentViewPage(val);
+                              }
+                            }
+                          }}
+                          className="w-10 bg-zinc-800 border border-zinc-600 rounded px-1 py-0.5 text-center text-xs text-white outline-none"
+                        />
+                        <span className="text-zinc-500">/</span>
+                        <span className="text-zinc-300">{totalPages || 1}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={currentViewPage >= totalPages}
+                        onClick={() => setCurrentViewPage((p) => Math.min(totalPages, p + 1))}
+                        className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer"
+                        title={isEs ? 'Página siguiente' : 'Next page'}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentViewPage >= totalPages}
+                        onClick={() => setCurrentViewPage(totalPages)}
+                        className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer"
+                        title={isEs ? 'Última página' : 'Last page'}
+                      >
+                        <ChevronsRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Botón rotar página escaneada */}
+                    <button
+                      type="button"
+                      onClick={handleRotateCurrentPage}
+                      disabled={isProcessing || needsPassword}
+                      className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-40 ${
+                        currentManualRot !== 0
+                          ? 'bg-sky-500/20 border-sky-500/50 text-sky-300'
+                          : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white'
+                      }`}
+                      title={
+                        isEs
+                          ? 'Rotar esta página 90° antes de ejecutar OCR'
+                          : 'Rotate this page 90° clockwise before running OCR'
+                      }
+                    >
+                      <RotateCw className="w-3.5 h-3.5" />
+                      <span>
+                        {currentManualRot !== 0
+                          ? `${currentManualRot}°`
+                          : isEs
+                            ? 'Rotar'
+                            : 'Rotate'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Zoom, Contraste, Overlay Palabras, Fullscreen */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setViewerHighContrast((v) => !v)}
+                      className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                        viewerHighContrast
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                          : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white'
+                      }`}
+                      title={isEs ? 'Realzar contraste visual' : 'Enhance visual contrast'}
+                    >
+                      <Contrast className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">{isEs ? 'Nitidez' : 'Sharp'}</span>
+                    </button>
+
+                    {currentPageOcr && (
+                      <button
+                        type="button"
+                        onClick={() => setShowWordOverlay((v) => !v)}
+                        className={`px-2 py-1.5 rounded-xl border text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors ${
+                          showWordOverlay
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                            : 'bg-zinc-900 border-zinc-700 text-zinc-300 hover:text-white'
+                        }`}
+                        title={
+                          isEs
+                            ? 'Mostrar u ocultar recuadros sobre palabras reconocidas'
+                            : 'Toggle OCR word bounding boxes'
+                        }
+                      >
+                        {showWordOverlay ? (
+                          <Eye className="w-3.5 h-3.5" />
+                        ) : (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        )}
+                        <span className="hidden sm:inline">{isEs ? 'Palabras' : 'Words'}</span>
+                      </button>
+                    )}
+
+                    <div className="flex items-center bg-zinc-900 border border-zinc-700 rounded-xl p-0.5 gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setZoomMode('fit-width')}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          zoomMode === 'fit-width'
+                            ? 'bg-white text-black'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {isEs ? 'Ancho' : 'Width'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoomMode('fit-page')}
+                        className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                          zoomMode === 'fit-page'
+                            ? 'bg-white text-black'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {isEs ? 'Página' : 'Page'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZoomMode('manual');
+                          setManualScale(Math.max(0.45, +(effectiveScale - 0.18).toFixed(2)));
                         }}
-                        className="w-10 bg-zinc-950 border border-zinc-700 rounded-lg px-1 py-0.5 text-center text-xs text-white font-mono font-bold outline-none focus:border-white"
-                      />
-                      <span className="text-[11px] text-zinc-400 font-mono">/ {totalPages}</span>
+                        className="p-1 text-zinc-300 hover:text-white cursor-pointer"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="text-[10px] font-bold text-zinc-200 min-w-[38px] text-center">
+                        {Math.round(effectiveScale * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setZoomMode('manual');
+                          setManualScale(Math.min(2.6, +(effectiveScale + 0.18).toFixed(2)));
+                        }}
+                        className="p-1 text-zinc-300 hover:text-white cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
                     <button
                       type="button"
-                      disabled={currentViewPage >= totalPages}
-                      onClick={() => setCurrentViewPage((p) => Math.min(totalPages, p + 1))}
-                      className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-all"
-                      title={isEs ? 'Página siguiente' : 'Next page'}
+                      onClick={() => setIsFullscreen((v) => !v)}
+                      className="p-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 rounded-xl cursor-pointer"
+                      title={isFullscreen ? 'Esc' : isEs ? 'Pantalla completa' : 'Fullscreen'}
                     >
-                      <ChevronRight className="w-3.5 h-3.5" />
+                      {isFullscreen ? (
+                        <Minimize2 className="w-4 h-4" />
+                      ) : (
+                        <Maximize2 className="w-4 h-4" />
+                      )}
                     </button>
+                  </div>
+                </div>
+
+                {/* BARRA DE BÚSQUEDA EN TEXTO OCR (CUANDO HAY PÁGINAS RECONOCIDAS) */}
+                {Object.keys(ocrPagesData).length > 0 && (
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 bg-zinc-950/90 border border-zinc-800 rounded-xl px-3 py-2 font-mono text-xs shrink-0">
+                    <div className="flex items-center gap-2 flex-1 min-w-[180px]">
+                      <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <input
+                        type="text"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder={
+                          isEs
+                            ? 'Buscar palabras en el documento reconocido...'
+                            : 'Search words in recognized document...'
+                        }
+                        className="w-full bg-transparent text-xs text-white outline-none placeholder:text-zinc-500"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          className="text-zinc-500 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    {normalizedQuery && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] text-amber-300 font-bold">
+                          {searchMatchingPages.length > 0
+                            ? isEs
+                              ? `${searchMatchingPages.length} pág(s) • ${currentSearchMatchCount} aquí`
+                              : `${searchMatchingPages.length} pg(s) • ${currentSearchMatchCount} here`
+                            : isEs
+                              ? 'Sin coincidencias'
+                              : 'No matches'}
+                        </span>
+                        {searchMatchingPages.map((pg) => (
+                          <button
+                            key={pg}
+                            type="button"
+                            onClick={() => setCurrentViewPage(pg)}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                              currentViewPage === pg
+                                ? 'bg-amber-400 text-black'
+                                : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                            }`}
+                          >
+                            P.{pg}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {hoveredWord && (
+                      <span className="text-[10px] text-emerald-300 bg-emerald-950/50 border border-emerald-500/30 px-2 py-0.5 rounded">
+                        “{hoveredWord.text}” ({Math.round(hoveredWord.confidence)}%)
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* TIRA DE MINIATURAS */}
+                {totalPages > 1 && !needsPassword && (
+                  <div className="w-full mb-3 pb-1.5 overflow-x-auto custom-scrollbar shrink-0">
+                    <div className="flex items-center gap-2 min-w-max">
+                      {Array.from({ length: Math.min(totalPages, 30) }).map((_, idx) => {
+                        const pageNum = idx + 1;
+                        const thumb = miniThumbnails[idx]?.dataUrl;
+                        const isDone = processedPages.has(pageNum);
+                        const isActiveOcr = activePageInOcr === pageNum;
+                        const hasMatch = searchMatchingPages.includes(pageNum);
+
+                        return (
+                          <button
+                            key={pageNum}
+                            type="button"
+                            onClick={() => setCurrentViewPage(pageNum)}
+                            className={`relative rounded-xl border p-1 transition-all cursor-pointer flex flex-col items-center gap-0.5 ${
+                              currentViewPage === pageNum
+                                ? 'border-white ring-2 ring-white/30 bg-zinc-800 shadow-md'
+                                : hasMatch
+                                  ? 'border-amber-400 bg-amber-950/30'
+                                  : 'border-zinc-800 hover:border-zinc-600 bg-zinc-950/60 opacity-75 hover:opacity-100'
+                            }`}
+                          >
+                            {isDone && (
+                              <span className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[9px] font-bold shadow">
+                                ✓
+                              </span>
+                            )}
+                            {isActiveOcr && (
+                              <span className="absolute -top-1 -right-1 z-20 w-4 h-4 rounded-full bg-sky-400 text-black flex items-center justify-center shadow">
+                                <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                              </span>
+                            )}
+                            <div className="w-10 h-13 bg-white rounded flex items-center justify-center overflow-hidden">
+                              {thumb ? (
+                                <img
+                                  src={thumb}
+                                  alt={`Pág ${pageNum}`}
+                                  className="w-full h-full object-contain"
+                                />
+                              ) : (
+                                <Loader2 className="w-3 h-3 animate-spin text-zinc-400" />
+                              )}
+                            </div>
+                            <span className="text-[9px] font-mono font-bold text-zinc-300">
+                              {pageNum}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* WIDGET CONTRASEÑA */}
+                {needsPassword ? (
+                  <div className="flex-1 flex flex-col items-center justify-center min-h-[420px] gap-4">
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-6 flex flex-col items-center gap-4 max-w-sm w-full">
+                      <Lock className="w-8 h-8 text-amber-400" />
+                      <p className="text-sm font-bold text-white font-sans text-center">
+                        {isEs ? 'PDF Protegido con Contraseña' : 'Password-Protected PDF'}
+                      </p>
+                      <div className="relative w-full">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          value={passwordInput}
+                          onChange={(e) => setPasswordInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && passwordInput) {
+                              setSubmittedPassword(passwordInput);
+                            }
+                          }}
+                          placeholder={isEs ? 'Contraseña del PDF...' : 'PDF password...'}
+                          className="w-full p-2.5 pr-10 bg-zinc-950 border border-white/20 rounded-xl text-xs font-mono text-white outline-none focus:border-white/50"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((s) => !s)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                        >
+                          {showPassword ? (
+                            <Unlock className="w-4 h-4" />
+                          ) : (
+                            <Lock className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => passwordInput && setSubmittedPassword(passwordInput)}
+                        className="w-full bg-white text-black hover:bg-zinc-200 py-2.5 rounded-xl text-xs font-bold font-sans flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Unlock className="w-4 h-4" /> {isEs ? 'Desbloquear PDF' : 'Unlock PDF'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  /* LIENZO DEL DOCUMENTO ESCANEADO + CAJAS OCR */
+                  <div
+                    ref={viewerScrollRef}
+                    className={`w-full bg-[#09090d] rounded-2xl border border-zinc-800 overflow-auto custom-scrollbar relative select-none ${
+                      isFullscreen
+                        ? 'flex-1 min-h-0 p-4 sm:p-6'
+                        : 'h-[70vh] min-h-[540px] max-h-[820px] p-3 sm:p-5'
+                    }`}
+                  >
+                    {isLoadingDoc || !viewerHiResImage ? (
+                      <div className="flex flex-col items-center justify-center gap-3 font-mono py-28">
+                        <Loader2 className="w-8 h-8 animate-spin text-white" />
+                        <p className="text-zinc-400 text-xs">
+                          {isEs ? 'Cargando escaneo en alta definición...' : 'Loading HD scan...'}
+                        </p>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          width: `${displayWidthPx}px`,
+                          height: `${displayHeightPx}px`,
+                          minWidth: `${displayWidthPx}px`,
+                          minHeight: `${displayHeightPx}px`,
+                        }}
+                        className="relative mx-auto bg-white rounded-sm shadow-[0_20px_60px_rgba(0,0,0,0.9)] border border-zinc-700 overflow-hidden"
+                      >
+                        <img
+                          src={viewerHiResImage}
+                          alt={`Página ${currentViewPage}`}
+                          draggable={false}
+                          style={{
+                            filter: viewerHighContrast ? 'contrast(1.45) brightness(0.96)' : 'none',
+                          }}
+                          className="w-full h-full object-contain pointer-events-none block select-none"
+                        />
+
+                        {isRenderingPage && (
+                          <div className="absolute top-2.5 right-2.5 bg-zinc-950/85 text-white px-2.5 py-1 rounded-full text-[10px] font-mono flex items-center gap-1.5 border border-zinc-700 z-30">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>HD</span>
+                          </div>
+                        )}
+
+                        {/* OVERLAY DE PALABRAS DETECTADAS POR OCR */}
+                        {showWordOverlay && currentPageOcr && currentPageOcr.words.length > 0 && (
+                          <div className="absolute inset-0 z-10 pointer-events-auto">
+                            {currentPageOcr.words.map((w, idx) => {
+                              const leftPct =
+                                (w.rect.left / Math.max(1, currentPageOcr.canvasW)) * 100;
+                              const topPct =
+                                (w.rect.top / Math.max(1, currentPageOcr.canvasH)) * 100;
+                              const widthPct =
+                                ((w.rect.right - w.rect.left) /
+                                  Math.max(1, currentPageOcr.canvasW)) *
+                                100;
+                              const heightPct =
+                                ((w.rect.bottom - w.rect.top) /
+                                  Math.max(1, currentPageOcr.canvasH)) *
+                                100;
+
+                              const isMatch =
+                                Boolean(normalizedQuery) &&
+                                w.text.toLowerCase().includes(normalizedQuery);
+                              const boxClass = isMatch
+                                ? 'bg-amber-400/45 border-amber-500 ring-1 ring-amber-400 z-20'
+                                : w.confidence >= 80
+                                  ? 'bg-emerald-500/10 border-emerald-500/40 hover:bg-emerald-500/25'
+                                  : w.confidence >= 60
+                                    ? 'bg-sky-500/12 border-sky-500/45 hover:bg-sky-500/25'
+                                    : 'bg-rose-500/15 border-rose-500/55 hover:bg-rose-500/30';
+
+                              return (
+                                <div
+                                  key={`${idx}-${w.rect.left}-${w.rect.top}`}
+                                  onMouseEnter={() =>
+                                    setHoveredWord({ text: w.text, confidence: w.confidence })
+                                  }
+                                  onMouseLeave={() => setHoveredWord(null)}
+                                  title={`${w.text} (${Math.round(w.confidence)}%)`}
+                                  style={{
+                                    left: `${leftPct}%`,
+                                    top: `${topPct}%`,
+                                    width: `${widthPct}%`,
+                                    height: `${heightPct}%`,
+                                  }}
+                                  className={`absolute border transition-colors cursor-help ${boxClass}`}
+                                />
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {activePageInOcr === currentViewPage && (
+                          <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex items-center justify-center z-30">
+                            <div className="bg-zinc-950 border border-white/20 rounded-2xl px-5 py-3 flex items-center gap-3 shadow-2xl">
+                              <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
+                              <span className="text-white text-xs font-mono font-bold">
+                                {isEs
+                                  ? `Analizando Pág. ${currentViewPage}...`
+                                  : `Scanning Pg. ${currentViewPage}...`}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* COLUMNA DERECHA STICKY: CONFIGURACIÓN OCR + TEXTO EXTRAÍDO EDITABLE */}
+            {!isFullscreen && (
+              <div className="xl:col-span-5 xl:sticky xl:top-4 bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 rounded-3xl p-5 shadow-2xl relative font-mono text-xs space-y-4">
+                <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
+
+                {/* TABS DEL STUDIO: CONFIGURAR vs TEXTO EXTRAÍDO */}
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-900 border border-zinc-800 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setRightTab('config')}
+                    className={`py-2 px-3 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      rightTab === 'config'
+                        ? 'bg-white text-black shadow'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5" />
+                    <span>{isEs ? '1. Configurar OCR' : '1. OCR Settings'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightTab('text')}
+                    className={`py-2 px-3 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      rightTab === 'text'
+                        ? 'bg-white text-black shadow'
+                        : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    <FileSearch className="w-3.5 h-3.5" />
+                    <span>
+                      {isEs ? '2. Texto Extraído' : '2. Extracted Text'}
+                      {processedPages.size > 0 ? ` (${processedPages.size})` : ''}
+                    </span>
+                  </button>
+                </div>
+
+                {rightTab === 'config' ? (
+                  <div className="space-y-4">
+                    {/* Motor OCR con descripción clara */}
+                    {renderEngineSelector('compact')}
+
+                    {/* Idioma + Formato de salida */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold flex items-center gap-1">
+                          <Globe className="w-3.5 h-3.5 text-white" />
+                          {isEs ? 'Idioma:' : 'Language:'}
+                        </label>
+                        <select
+                          value={ocrLang}
+                          onChange={(e) => setOcrLang(e.target.value)}
+                          className="w-full p-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs font-bold text-white outline-none focus:border-white cursor-pointer"
+                        >
+                          {Object.entries(LANG_LABELS).map(([code, labels]) => (
+                            <option key={code} value={code}>
+                              {isEs ? labels.es : labels.en}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
+                          {isEs ? 'Formato de Salida:' : 'Output Format:'}
+                        </label>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(['pdf', 'docx', 'txt', 'json'] as const).map((fmt) => (
+                            <button
+                              key={fmt}
+                              type="button"
+                              onClick={() => setOutputFormat(fmt)}
+                              className={`py-2 px-1 rounded-xl text-[10px] font-bold border cursor-pointer transition-all ${
+                                outputFormat === fmt
+                                  ? 'bg-white text-black border-white shadow'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                              }`}
+                            >
+                              .{fmt.toUpperCase()}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Alcance de páginas */}
+                    <div className="space-y-2 pt-2 border-t border-zinc-800">
+                      <label className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold flex items-center gap-1">
+                        <Layers className="w-3.5 h-3.5 text-white" />
+                        {isEs ? 'Páginas a Reconocer:' : 'Pages to Process:'}
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPageScope('all')}
+                          className={`py-2 px-2 rounded-xl border text-[10px] font-bold cursor-pointer ${
+                            pageScope === 'all'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {isEs ? `Todas (${totalPages})` : `All (${totalPages})`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPageScope('current')}
+                          className={`py-2 px-2 rounded-xl border text-[10px] font-bold cursor-pointer ${
+                            pageScope === 'current'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {isEs ? `Solo Pág. ${currentViewPage}` : `Page ${currentViewPage}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPageScope('custom')}
+                          className={`py-2 px-2 rounded-xl border text-[10px] font-bold cursor-pointer ${
+                            pageScope === 'custom'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {isEs ? 'Rango' : 'Range'}
+                        </button>
+                      </div>
+                      {pageScope === 'custom' && (
+                        <input
+                          type="text"
+                          value={customPageRange}
+                          onChange={(e) => setCustomPageRange(e.target.value)}
+                          placeholder="Ej: 1-3, 5"
+                          className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs font-bold text-white outline-none focus:border-white"
+                        />
+                      )}
+                    </div>
+
+                    {/* Opciones de Preprocesamiento */}
+                    <div className="space-y-2 pt-2 border-t border-zinc-800">
+                      <label className="flex items-start gap-2.5 p-2 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={autoDeskew}
+                          onChange={(e) => setAutoDeskew(e.target.checked)}
+                          className="accent-white w-4 h-4 mt-0.5"
+                        />
+                        <div>
+                          <span className="text-[11px] font-bold text-white block">
+                            {isEs
+                              ? 'Auto-Deskew (Enderezar hojas inclinadas)'
+                              : 'Auto-Deskew (Straighten Tilt)'}
+                          </span>
+                          <span className="text-[10px] text-zinc-400">
+                            {isEs
+                              ? 'Corrige automáticamente giros de -5° a +5°.'
+                              : 'Auto-corrects -5° to +5° tilt.'}
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-2 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={enhanceContrast}
+                          onChange={(e) => setEnhanceContrast(e.target.checked)}
+                          className="accent-white w-4 h-4 mt-0.5"
+                        />
+                        <div>
+                          <span className="text-[11px] font-bold text-white block">
+                            {isEs
+                              ? 'Limpiar sombras (Binarización Otsu)'
+                              : 'Clean Shadows (Otsu Binarization)'}
+                          </span>
+                          <span className="text-[10px] text-zinc-400">
+                            {isEs
+                              ? 'Mejora fotos oscuras o escaneos con fondo gris.'
+                              : 'Improves dark photos or gray backgrounds.'}
+                          </span>
+                        </div>
+                      </label>
+
+                      <label className="flex items-start gap-2.5 p-2 bg-zinc-900/70 border border-zinc-800 rounded-xl cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={numericMode}
+                          onChange={(e) => setNumericMode(e.target.checked)}
+                          className="accent-white w-4 h-4 mt-0.5"
+                        />
+                        <div>
+                          <span className="text-[11px] font-bold text-white block">
+                            {isEs ? 'Modo Numérico / Facturas' : 'Numeric / Invoice Mode'}
+                          </span>
+                          <span className="text-[10px] text-zinc-400">
+                            {isEs
+                              ? 'Prioriza cifras, fechas y monedas ($ €).'
+                              : 'Prioritizes digits, dates & currencies.'}
+                          </span>
+                        </div>
+                      </label>
+                    </div>
+
+                    {/* Opciones avanzadas */}
                     <button
                       type="button"
-                      disabled={currentViewPage >= totalPages}
-                      onClick={() => setCurrentViewPage(totalPages)}
-                      className="p-1 hover:bg-zinc-800 rounded-lg disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition-all"
-                      title={isEs ? 'Última página' : 'Last page'}
+                      onClick={() => setShowAdvancedMeta((v) => !v)}
+                      className="w-full py-2 px-3 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl text-[10px] font-bold text-zinc-300 flex items-center justify-between cursor-pointer"
                     >
-                      <ChevronsRight className="w-3.5 h-3.5" />
+                      <span className="flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-zinc-400" />
+                        {isEs
+                          ? 'Metadatos y capa de texto invisible'
+                          : 'Metadata & text layer opacity'}
+                      </span>
+                      <span>{showAdvancedMeta ? '▲' : '▼'}</span>
+                    </button>
+
+                    {showAdvancedMeta && (
+                      <div className="space-y-3 p-3 bg-zinc-950/70 border border-zinc-800 rounded-2xl">
+                        <div>
+                          <div className="flex justify-between text-[10px] text-zinc-400 mb-1">
+                            <span>{isEs ? 'Visibilidad capa OCR:' : 'OCR layer opacity:'}</span>
+                            <span className="text-white font-bold">
+                              {textOpacity === 0 ? '0% (Invisible)' : `${textOpacity}%`}
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={50}
+                            step={5}
+                            value={textOpacity}
+                            onChange={(e) => setTextOpacity(Number(e.target.value))}
+                            className="w-full accent-white cursor-pointer"
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={metaTitle}
+                          onChange={(e) => setMetaTitle(e.target.value)}
+                          placeholder={
+                            isEs ? 'Título del documento (opcional)' : 'Document title (optional)'
+                          }
+                          className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white outline-none focus:border-white font-sans"
+                        />
+                        <input
+                          type="text"
+                          value={metaAuthor}
+                          onChange={(e) => setMetaAuthor(e.target.value)}
+                          placeholder={isEs ? 'Autor (opcional)' : 'Author (optional)'}
+                          className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white outline-none focus:border-white font-sans"
+                        />
+                        <input
+                          type="text"
+                          value={metaSubject}
+                          onChange={(e) => setMetaSubject(e.target.value)}
+                          placeholder={isEs ? 'Asunto (opcional)' : 'Subject (optional)'}
+                          className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs text-white outline-none focus:border-white font-sans"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* TAB 2: INSPECTOR DE TEXTO RECONOCIDO EDITABLE */
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 p-0.5 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setTextViewMode('page')}
+                          className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                            textViewMode === 'page'
+                              ? 'bg-white text-black'
+                              : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {isEs ? `Pág. ${currentViewPage}` : `Pg. ${currentViewPage}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTextViewMode('all')}
+                          className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                            textViewMode === 'all'
+                              ? 'bg-white text-black'
+                              : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {isEs ? 'Todo el PDF' : 'Full PDF'}
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {currentPageOcr && textViewMode === 'page' && (
+                          <span className="text-[10px] px-2 py-0.5 bg-zinc-900 border border-zinc-700 rounded text-emerald-300">
+                            {currentPageOcr.words.length}w • {currentPageOcr.confidence.toFixed(0)}%
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyText()}
+                          disabled={!activeTextValue.trim()}
+                          className="px-2.5 py-1 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 text-zinc-200 border border-zinc-700 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                        >
+                          {copied ? (
+                            <Check className="w-3 h-3 text-emerald-400" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>
+                            {copied ? (isEs ? 'Copiado' : 'Copied') : isEs ? 'Copiar' : 'Copy'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <textarea
+                      value={activeTextValue}
+                      onChange={(e) => handleActiveTextChange(e.target.value)}
+                      placeholder={
+                        isEs
+                          ? 'Ejecuta el OCR para ver aquí el texto reconocido de cada página. Podrás editarlo antes de exportar a Word (.docx) o .txt.'
+                          : 'Run OCR to inspect recognized text here. You can edit typos before exporting to Word (.docx) or .txt.'
+                      }
+                      className="w-full h-[320px] p-3 bg-zinc-950 border border-zinc-700/80 focus:border-white rounded-2xl text-xs font-sans leading-relaxed text-zinc-100 outline-none resize-y custom-scrollbar shadow-inner"
+                    />
+
+                    {fullMergedText.trim() && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadWord()}
+                          disabled={isGeneratingDocx}
+                          className="py-2 px-3 bg-blue-600/20 hover:bg-blue-600/35 text-blue-200 border border-blue-500/40 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          {isGeneratingDocx ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <FileDown className="w-3.5 h-3.5" />
+                          )}
+                          <span>Word (.DOCX)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDownloadTxt}
+                          className="py-2 px-3 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <FileCode className="w-3.5 h-3.5" />
+                          <span>{isEs ? 'Guardar .TXT' : 'Save .TXT'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* BARRA DE PROGRESO + CANCELAR */}
+                {isProcessing && (
+                  <div className="space-y-2 bg-zinc-950 p-3.5 rounded-2xl border border-zinc-700">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="flex items-center gap-1.5 text-zinc-200 truncate">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-400 shrink-0" />
+                        <span className="truncate">{progressMsg}</span>
+                      </span>
+                      <span className="text-white font-bold shrink-0">{progressPercent}%</span>
+                    </div>
+                    <div className="w-full h-2 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800">
+                      <div
+                        style={{ width: `${progressPercent}%` }}
+                        className="h-full bg-gradient-to-r from-emerald-500 via-white to-sky-300 transition-all duration-300"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelOcr}
+                      className="w-full py-1.5 bg-red-950/50 hover:bg-red-900/60 text-red-300 border border-red-700/50 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <StopCircle className="w-3.5 h-3.5" />
+                      <span>{isEs ? 'Cancelar proceso OCR' : 'Cancel OCR'}</span>
                     </button>
                   </div>
                 )}
 
-                <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-zinc-900 border border-zinc-700 rounded-full text-zinc-300 text-[11px] shadow-sm">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> 100% Local WASM
-                </div>
-              </div>
-            </div>
-
-            {/* PASSWORD REQUIRED WIDGET */}
-            {needsPassword && (
-              <div className="flex-1 flex flex-col items-center justify-center min-h-[350px] gap-5">
-                <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-6 flex flex-col items-center gap-4 max-w-sm w-full">
-                  <Lock className="w-8 h-8 text-amber-400" />
-                  <p className="text-sm font-bold text-white font-sans text-center">
-                    {isEs ? 'PDF Protegido con Contraseña' : 'Password-Protected PDF'}
-                  </p>
-                  <p className="text-[11px] text-zinc-400 font-mono text-center">
-                    {isEs
-                      ? 'Introduce la clave para desbloquear y continuar.'
-                      : 'Enter the password to unlock and continue.'}
-                  </p>
-                  <div className="relative w-full">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={pdfPassword}
-                      onChange={(e) => setPdfPassword(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && pdfPassword) setPdfPassword((p) => p);
-                      }}
-                      placeholder={isEs ? 'Contraseña del PDF...' : 'PDF password...'}
-                      className="w-full p-2.5 pr-10 bg-zinc-950 border border-white/20 rounded-xl text-xs font-mono text-white outline-none focus:border-white/50"
-                    />
-                    <button
-                      onClick={() => setShowPassword((s) => !s)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition-colors"
-                    >
-                      {showPassword ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  <button
-                    onClick={() => setPdfPassword(pdfPassword)}
-                    className="w-full bg-white text-black hover:bg-zinc-200 py-2.5 rounded-xl text-xs font-bold font-sans transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Unlock className="w-4 h-4" /> {isEs ? 'Desbloquear PDF' : 'Unlock PDF'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* VISOR PRINCIPAL DE PÁGINA ESCANEADA CON ZOOM */}
-            {!needsPassword && (
-              <div className="flex-1 w-full min-h-0 bg-zinc-950 rounded-2xl border border-white/5 overflow-auto select-none shadow-inner p-4 flex flex-col items-center">
-                {isLoadingThumbs || isRenderingPage ? (
-                  <div className="flex flex-col items-center justify-center m-auto min-h-[300px] gap-3 font-mono">
-                    <Loader2 className="w-8 h-8 animate-spin text-white" />
-                    <p className="text-zinc-400 text-xs">
-                      {isEs
-                        ? `Renderizando página ${currentViewPage} en alta definición...`
-                        : `Rendering page ${currentViewPage} in HD...`}
-                    </p>
-                  </div>
-                ) : viewerHiResImage ? (
-                  <div
-                    className="relative bg-white rounded-xl shadow-2xl overflow-hidden border border-zinc-700 transition-all duration-150 my-auto"
-                    style={{
-                      width:
-                        zoomMode === 'fit-width'
-                          ? '100%'
-                          : zoomMode === 'fit-page'
-                            ? `${Math.round(480 / pageAspectRatio)}px`
-                            : `${Math.round(720 * (zoomPercent / 100))}px`,
-                      maxWidth: zoomMode === 'fit-width' ? '920px' : undefined,
-                      height: zoomMode === 'fit-page' ? '480px' : 'auto',
-                      filter: viewerHighContrast ? 'contrast(1.48) brightness(0.95)' : 'none',
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={viewerHiResImage}
-                      alt={`Página ${currentViewPage}`}
-                      className="w-full h-full object-contain pointer-events-none select-none block"
-                    />
-
-                    {/* BADGE DE ESTADO PROCESADA */}
-                    {processedPages.has(currentViewPage) && (
-                      <div className="absolute top-2.5 right-2.5 bg-emerald-500 text-white p-1.5 rounded-full shadow-lg z-20 flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-mono font-bold">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>OCR ✓</span>
-                      </div>
-                    )}
-
-                    {/* BADGE DE PROCESANDO */}
-                    {activePageInOcr === currentViewPage && (
-                      <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center rounded-xl z-20">
-                        <div className="bg-zinc-950 border border-white/20 rounded-2xl px-5 py-3 flex items-center gap-3 shadow-2xl">
-                          <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-                          <span className="text-white text-xs font-mono font-bold">
-                            {isEs
-                              ? `Extrayendo texto Pág. ${currentViewPage}...`
-                              : `Extracting text Pg. ${currentViewPage}...`}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            )}
-
-            {/* VISTA PREVIA DEL TEXTO RECONOCIDO EN VIVO */}
-            {extractedText && (
-              <div className="mt-2 pt-2 border-t border-zinc-800 font-mono shrink-0">
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs font-bold text-white flex items-center gap-2">
-                    <FileSearch className="w-4 h-4 text-white" />
-                    {isEs ? 'Texto Reconocido por el Motor OCR:' : 'Recognized Text:'}
-                  </span>
-                  <button
-                    onClick={handleCopyText}
-                    className="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700 px-2.5 py-1 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer shadow-sm"
-                  >
-                    {copied ? (
-                      <Check className="w-3.5 h-3.5 text-white" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>
-                      {copied ? (isEs ? 'Copiado' : 'Copied') : isEs ? 'Copiar texto' : 'Copy text'}
-                    </span>
-                  </button>
-                </div>
-                <textarea
-                  readOnly
-                  value={extractedText}
-                  className="w-full h-18 p-2 bg-[#121217] border border-zinc-700/80 rounded-xl text-[11px] font-mono text-zinc-300 outline-none resize-none shadow-inner"
-                />
-              </div>
-            )}
-
-            {/* MINI TIRA DE NAVEGACIÓN RÁPIDA ENTRE PÁGINAS */}
-            {totalPages > 1 && (
-              <div className="mt-2 pt-2 border-t border-zinc-800 flex items-center gap-2 overflow-x-auto custom-scrollbar shrink-0 py-1">
-                <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider shrink-0 font-mono">
-                  {isEs ? 'Saltar a pág:' : 'Jump to pg:'}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {miniThumbnails.length > 0
-                    ? miniThumbnails.map((thumb) => (
-                        <button
-                          key={thumb.pageNum}
-                          type="button"
-                          onClick={() => setCurrentViewPage(thumb.pageNum)}
-                          className={`relative w-8 h-10 rounded-lg border overflow-hidden transition-all cursor-pointer shrink-0 ${
-                            currentViewPage === thumb.pageNum
-                              ? 'border-white ring-2 ring-white/40 bg-zinc-900 scale-105'
-                              : 'border-white/10 hover:border-white/30 bg-zinc-950 opacity-70 hover:opacity-100'
-                          }`}
-                          title={
-                            isEs ? `Ir a página ${thumb.pageNum}` : `Go to page ${thumb.pageNum}`
-                          }
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={thumb.dataUrl}
-                            alt={`Pg ${thumb.pageNum}`}
-                            className="w-full h-full object-contain pointer-events-none"
-                          />
-                          {processedPages.has(thumb.pageNum) && (
-                            <div className="absolute bottom-0 inset-x-0 bg-emerald-500 text-[8px] text-white text-center font-bold font-mono">
-                              ✓
-                            </div>
-                          )}
-                        </button>
-                      ))
-                    : Array.from({ length: Math.min(totalPages, 16) }, (_, i) => i + 1).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => setCurrentViewPage(p)}
-                          className={`px-2 py-1 rounded-md text-[10px] font-mono font-bold border transition-all cursor-pointer ${
-                            currentViewPage === p
-                              ? 'bg-white text-black border-white shadow'
-                              : 'bg-zinc-900 border-white/10 text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          {p}
-                        </button>
-                      ))}
-                </div>
-              </div>
-            )}
-          </motion.div>
-
-          {/* ══════════════════════════════════════════════════════════════════
-              SECCIÓN 2: PANEL DE CONTROL OCR ENTERPRISE (DEBAJO DEL VISOR)
-          ══════════════════════════════════════════════════════════════════ */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="w-full bg-gradient-to-b from-[#18181f] via-[#111116] to-[#0a0a0d] border border-zinc-700/80 hover:border-zinc-500 rounded-3xl p-6 lg:p-8 shadow-2xl flex flex-col gap-6 relative overflow-hidden"
-          >
-            <div className="absolute top-0 inset-x-0 h-[1px] bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none" />
-
-            {/* CABECERA DEL PANEL */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] text-zinc-400 font-mono uppercase tracking-wider block mb-1">
-                  {isEs ? '002 / CONFIGURACIÓN Y PARÁMETROS' : '002 / CONFIGURATION & SETTINGS'}
-                </span>
-                <h2 className="text-xl font-black text-white flex items-center gap-2 font-sans uppercase tracking-tight">
-                  <Sliders className="w-5 h-5 text-white" />
-                  <span>
-                    {isEs ? 'PANEL DE CONTROL OCR ENTERPRISE' : 'ENTERPRISE OCR CONTROL PANEL'}
-                  </span>
-                </h2>
-              </div>
-              <div className="flex items-center gap-2 font-mono text-xs flex-wrap">
-                <span className="px-3 py-1.5 bg-zinc-900 border border-zinc-700 text-zinc-300 rounded-xl font-bold flex items-center gap-1.5 shadow-sm">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                  {ocrEngine === 'paddleocr' ? 'PaddleOCR AI (ONNX)' : 'Tesseract LSTM v5'}
-                </span>
-                <span className="px-3 py-1.5 bg-zinc-900 border border-zinc-700 text-zinc-300 rounded-xl font-bold flex items-center gap-1.5">
-                  <Globe className="w-3.5 h-3.5 text-white" />
-                  {LANG_LABELS[ocrLang]?.[isEs ? 'es' : 'en'] || ocrLang}
-                </span>
-                <span className="px-3 py-1.5 bg-zinc-900 border border-zinc-700 text-zinc-300 rounded-xl font-bold flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-white" />
-                  {selectedPagesSet.size}{' '}
-                  {selectedPagesSet.size === 1
-                    ? isEs
-                      ? 'página'
-                      : 'page'
-                    : isEs
-                      ? 'páginas'
-                      : 'pages'}
-                </span>
-                <span className="px-3 py-1.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-xl font-bold">
-                  .{outputFormat.toUpperCase()}{' '}
-                  {outputFormat === 'pdf'
-                    ? isEs
-                      ? 'Sandwich'
-                      : 'Sandwich'
-                    : outputFormat === 'docx'
-                      ? isEs
-                        ? 'Word Editable'
-                        : 'Editable Word'
-                      : ''}
-                </span>
-              </div>
-            </div>
-
-            {/* CUADRÍCULA ENTERPRISE DE 3 COLUMNAS */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start font-mono text-xs">
-              {/* ── COLUMNA 1: MOTOR OCR E IDIOMA ── */}
-              <div className="bg-zinc-950 p-5 rounded-2xl border border-white/10 space-y-4 shadow-inner">
-                <div className="flex items-center justify-between text-[11px] font-bold text-white pb-2 border-b border-zinc-800">
-                  <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                    <Globe className="w-4 h-4 text-white" />
-                    {isEs ? 'Motor OCR e Idioma' : 'OCR Engine & Language'}
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-mono">
-                    {ocrEngine === 'paddleocr' ? 'ONNX Deep Learning' : 'LSTM WASM'}
-                  </span>
-                </div>
-
-                {/* Selector de Motor OCR */}
-                <div>
-                  <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
-                    {isEs ? 'Arquitectura del Motor:' : 'Engine Architecture:'}
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setOcrEngine('tesseract')}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        ocrEngine === 'tesseract'
-                          ? 'bg-zinc-800 border-white text-white shadow-md'
-                          : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs">Tesseract v5</span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-700/80 text-zinc-300 font-mono">
-                          LSTM
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 leading-tight">
-                        {isEs ? 'Estándar y 100+ idiomas.' : 'Standard & 100+ languages.'}
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setOcrEngine('paddleocr')}
-                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                        ocrEngine === 'paddleocr'
-                          ? 'bg-zinc-800 border-white text-white shadow-md'
-                          : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-xs">PaddleOCR AI</span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-                          ONNX
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 leading-tight">
-                        {isEs
-                          ? 'Deep Learning: sellos y tablas.'
-                          : 'Deep Learning: stamps & tables.'}
-                      </p>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Selector de idioma */}
-                <div>
-                  <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
-                    {isEs ? 'Idioma del Documento:' : 'Document Language:'}
-                  </label>
-                  <select
-                    value={ocrLang}
-                    onChange={(e) => setOcrLang(e.target.value)}
-                    className="w-full p-2.5 bg-zinc-900 border border-zinc-700 rounded-xl text-xs font-bold text-white outline-none cursor-pointer focus:border-white transition-all shadow-sm"
-                  >
-                    {Object.entries(LANG_LABELS).map(([code, labels]) => (
-                      <option key={code} value={code}>
-                        {isEs ? labels.es : labels.en} ({code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Modo Numérico / Financiero Especializado */}
-                <div className="pt-2 border-t border-zinc-800/80">
-                  <label className="flex items-start gap-2.5 text-xs font-bold text-zinc-300 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={numericMode}
-                      onChange={(e) => setNumericMode(e.target.checked)}
-                      className="accent-white w-4 h-4 rounded mt-0.5 cursor-pointer"
-                    />
-                    <div>
-                      <span className="group-hover:text-white transition-colors block">
-                        {isEs ? 'Modo Financiero / Numérico' : 'Numeric / Financial Mode'}
-                      </span>
-                      <span className="text-[10px] text-zinc-400 font-normal leading-tight block mt-0.5">
-                        {isEs
-                          ? 'Prioriza cifras, separadores de miles/decimales y divisas ($ € £) en facturas y balances.'
-                          : 'Prioritizes digits, decimals, and currencies ($ € £) in invoices and tables.'}
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              {/* ── COLUMNA 2: PREPROCESAMIENTO Y CALIDAD ── */}
-              <div className="bg-zinc-950 p-5 rounded-2xl border border-white/10 space-y-4 shadow-inner">
-                <div className="flex items-center justify-between text-[11px] font-bold text-white pb-2 border-b border-zinc-800">
-                  <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                    <Contrast className="w-4 h-4 text-white" />
-                    {isEs ? 'Preprocesamiento y Calidad' : 'Preprocessing & Quality'}
-                  </span>
-                  <span className="text-[10px] text-white/80 font-mono">v5.0 Enterprise</span>
-                </div>
-
-                {/* Binarización Adaptativa Otsu */}
-                <label className="flex items-start gap-2.5 text-xs font-bold text-zinc-300 cursor-pointer group">
-                  <input
-                    type="checkbox"
-                    checked={enhanceContrast}
-                    onChange={(e) => setEnhanceContrast(e.target.checked)}
-                    className="accent-white w-4 h-4 rounded mt-0.5 cursor-pointer"
-                  />
-                  <div>
-                    <span className="group-hover:text-white transition-colors block">
-                      {isEs ? 'Binarización Adaptativa Otsu' : 'Otsu Adaptive Binarization'}
-                    </span>
-                    <span className="text-[10px] text-zinc-400 font-normal leading-tight block mt-0.5">
-                      {isEs
-                        ? 'Elimina sombras, fondos oscuros y manchas de fotos para máxima tasa de acierto.'
-                        : 'Eliminates shadows, dark backgrounds, and folds for higher accuracy.'}
-                    </span>
-                  </div>
-                </label>
-
-                {/* Auto-Deskew / Corrección de Inclinación */}
-                <div className="pt-2 border-t border-zinc-800/80">
-                  <label className="flex items-start gap-2.5 text-xs font-bold text-zinc-300 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={autoDeskew}
-                      onChange={(e) => setAutoDeskew(e.target.checked)}
-                      className="accent-white w-4 h-4 rounded mt-0.5 cursor-pointer"
-                    />
-                    <div>
-                      <span className="group-hover:text-white transition-colors block">
-                        {isEs
-                          ? 'Auto-Deskew (Alinear Inclinación)'
-                          : 'Auto-Deskew (Straighten Tilt)'}
-                      </span>
-                      <span className="text-[10px] text-zinc-400 font-normal leading-tight block mt-0.5">
-                        {isEs
-                          ? 'Detecta y corrige automáticamente giros de -5° a +5° antes del OCR.'
-                          : 'Detects and straightens tilted scans from -5° to +5° before OCR.'}
-                      </span>
-                    </div>
-                  </label>
-                </div>
-
-                {/* Visibilidad Capa de Texto */}
-                <div className="pt-2 border-t border-zinc-800/80">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-[10px] text-zinc-400 uppercase tracking-wider font-bold flex items-center gap-1.5">
-                      <Eye className="w-3.5 h-3.5 text-white" />
-                      {isEs ? 'Visibilidad Capa Invisible:' : 'Text Layer Opacity:'}
-                    </span>
-                    <span className="text-xs font-bold text-white">
-                      {textOpacity === 0
-                        ? isEs
-                          ? '0% (Invisible)'
-                          : '0% (Invisible)'
-                        : `${textOpacity}%`}
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={50}
-                    step={5}
-                    value={textOpacity}
-                    onChange={(e) => setTextOpacity(Number(e.target.value))}
-                    className="w-full accent-white cursor-pointer"
-                  />
-                  <span className="text-[9px] text-zinc-400 block mt-0.5">
-                    {isEs
-                      ? '0% = Norma ISO 32000-1 (invisible para buscar y copiar)'
-                      : '0% = ISO 32000-1 standard (invisible for search & copy)'}
-                  </span>
-                </div>
-              </div>
-
-              {/* ── COLUMNA 3: ALCANCE Y FORMATO DE SALIDA ── */}
-              <div className="bg-zinc-950 p-5 rounded-2xl border border-white/10 space-y-4 shadow-inner">
-                <div className="flex items-center justify-between text-[11px] font-bold text-white pb-2 border-b border-zinc-800">
-                  <span className="flex items-center gap-1.5 uppercase tracking-wider">
-                    <Layers className="w-4 h-4 text-white" />
-                    {isEs ? 'Alcance y Formato' : 'Scope & Output Format'}
-                  </span>
-                  <span className="text-[10px] text-zinc-400 font-mono">
-                    {totalPages} {isEs ? 'págs' : 'pgs'}
-                  </span>
-                </div>
-
-                {/* Formato de salida */}
-                <div>
-                  <label className="text-[10px] text-zinc-400 uppercase tracking-wider block mb-1.5 font-bold">
-                    {isEs ? 'Formato de Salida:' : 'Output Format:'}
-                  </label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {(['pdf', 'docx', 'txt', 'json'] as const).map((fmt) => (
-                      <button
-                        key={fmt}
-                        type="button"
-                        onClick={() => setOutputFormat(fmt)}
-                        className={`py-2 px-1.5 rounded-xl text-[11px] font-mono font-bold border transition-all flex flex-col items-center justify-center gap-1 cursor-pointer ${
-                          outputFormat === fmt
-                            ? 'bg-white text-black border-white shadow-md'
-                            : 'bg-zinc-900 border-white/10 text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        {fmt === 'pdf' && <FileText className="w-3.5 h-3.5" />}
-                        {fmt === 'docx' && <FileText className="w-3.5 h-3.5 text-blue-400" />}
-                        {fmt === 'txt' && <FileSearch className="w-3.5 h-3.5" />}
-                        {fmt === 'json' && <FileCode className="w-3.5 h-3.5" />}
-                        <span>.{fmt.toUpperCase()}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Alcance de páginas */}
-                <div className="pt-2 border-t border-zinc-800/80 space-y-2">
-                  <label className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold">
-                    {isEs ? 'Alcance de Páginas:' : 'Page Scope:'}
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="ocr-scope"
-                        checked={pageScope === 'all'}
-                        onChange={() => setPageScope('all')}
-                        className="accent-white"
-                      />
-                      <span>
-                        {isEs ? 'Todas' : 'All'} ({totalPages})
-                      </span>
-                    </label>
-                    <label className="flex items-center gap-1.5 text-xs font-bold text-zinc-300 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="ocr-scope"
-                        checked={pageScope === 'custom'}
-                        onChange={() => setPageScope('custom')}
-                        className="accent-white"
-                      />
-                      <span>{isEs ? 'Rango' : 'Custom'}</span>
-                    </label>
-                  </div>
-                  {pageScope === 'custom' && (
-                    <input
-                      type="text"
-                      value={customPageRange}
-                      onChange={(e) => setCustomPageRange(e.target.value)}
-                      placeholder="Ej: 1-3, 5"
-                      className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs font-bold text-white outline-none focus:border-white transition-all"
-                    />
+                {/* BOTÓN PRINCIPAL DE EJECUCIÓN */}
+                <button
+                  type="button"
+                  onClick={() => void executeOcr()}
+                  disabled={isProcessing || needsPassword || isLoadingDoc}
+                  className="w-full flex items-center justify-center gap-2.5 bg-white text-black hover:bg-zinc-200 py-3.5 px-5 rounded-2xl font-sans font-extrabold text-sm uppercase tracking-tight transition-all shadow-[0_0_20px_rgba(255,255,255,0.2)] disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {isProcessing ? (
+                    <Loader2 className="w-5 h-5 animate-spin text-black" />
+                  ) : (
+                    <Sparkles className="w-5 h-5 text-black" />
                   )}
-                </div>
-
-                {/* Metadatos opcionales */}
-                <div className="pt-2 border-t border-zinc-800/80 space-y-1.5">
-                  <label className="text-[10px] text-zinc-400 uppercase tracking-wider block font-bold flex items-center gap-1">
-                    <Tag className="w-3 h-3 text-white" />
-                    {isEs ? 'Título del PDF (Opcional):' : 'PDF Title (Optional):'}
-                  </label>
-                  <input
-                    type="text"
-                    value={metaTitle}
-                    onChange={(e) => setMetaTitle(e.target.value)}
-                    placeholder={file.name.replace(/\.[^/.]+$/, '')}
-                    className="w-full p-2 bg-zinc-900 border border-zinc-700 rounded-xl text-xs font-mono text-white outline-none focus:border-white placeholder:text-zinc-600 transition-all"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* BARRA DE PROGRESO EN TIEMPO REAL */}
-            {isProcessing && (
-              <div className="space-y-2 font-mono bg-zinc-950 p-4 rounded-2xl border border-white/10 shadow-inner">
-                <div className="flex justify-between text-xs font-bold text-zinc-200">
-                  <span className="flex items-center gap-2 truncate max-w-[400px]">
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
-                    {progressMsg}
+                  <span>
+                    {isProcessing
+                      ? isEs
+                        ? 'Procesando OCR...'
+                        : 'Running OCR...'
+                      : completedResult
+                        ? isEs
+                          ? `Volver a Reconocer (${selectedPagesSet.size} pág.)`
+                          : `Re-run OCR (${selectedPagesSet.size} pg.)`
+                        : isEs
+                          ? `Reconocer Texto (OCR) — ${selectedPagesSet.size} ${selectedPagesSet.size === 1 ? 'pág.' : 'págs.'}`
+                          : `Recognize Text (OCR) — ${selectedPagesSet.size} ${selectedPagesSet.size === 1 ? 'pg.' : 'pgs.'}`}
                   </span>
-                  <span className="text-white font-mono">{progressPercent}%</span>
-                </div>
-                <div className="w-full h-2.5 bg-zinc-900 rounded-full overflow-hidden border border-white/10">
-                  <div
-                    style={{ width: `${progressPercent}%` }}
-                    className="h-full bg-gradient-to-r from-zinc-400 via-white to-zinc-200 transition-all duration-300"
-                  />
-                </div>
+                </button>
               </div>
             )}
-
-            {/* BOTÓN DE ACCIÓN PRINCIPAL ENTERPRISE */}
-            <button
-              onClick={executeOcr}
-              disabled={isProcessing || needsPassword}
-              className="w-full flex items-center justify-center gap-3 bg-white text-black hover:bg-zinc-100 py-4 px-6 rounded-2xl font-sans font-extrabold text-sm sm:text-base uppercase tracking-tight transition-all shadow-[0_0_25px_rgba(255,255,255,0.2)] hover:scale-[1.008] active:scale-[0.99] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
-            >
-              {isProcessing ? (
-                <Loader2 className="w-5 h-5 animate-spin text-black" />
-              ) : (
-                <Sparkles className="w-5 h-5 text-black" />
-              )}
-              <span>
-                {isProcessing
-                  ? progressMsg
-                  : isEs
-                    ? `Reconocer Texto (OCR) — ${selectedPagesSet.size} ${selectedPagesSet.size === 1 ? 'página' : 'páginas'} →`
-                    : `Recognize Text (OCR) — ${selectedPagesSet.size} ${selectedPagesSet.size === 1 ? 'page' : 'pages'} →`}
-              </span>
-            </button>
-          </motion.div>
+          </div>
         </div>
       )}
     </div>

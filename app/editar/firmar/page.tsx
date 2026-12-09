@@ -248,7 +248,7 @@ export default function FirmarPdfPage() {
       )}
 
       <main className="w-full px-3 sm:px-6 lg:px-8 pt-3 pb-16 sm:pt-4 sm:pb-20 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b] text-white">
-        <div className="w-full max-w-7xl">
+        <div className="w-full max-w-[1440px]">
           <PdfSigner />
         </div>
 

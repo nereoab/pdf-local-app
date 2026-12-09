@@ -1,4 +1,13 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFPage, StandardFonts, degrees, rgb } from 'pdf-lib';
+import {
+  StampMode,
+  computeDocumentShortHash,
+  computeSignatureStampLayout,
+  computeVoBoBoxLayout,
+  resolveSignPageTargets,
+  sanitizeWinAnsiText,
+  visualPointToNative,
+} from '@/lib/pdf-sign-layout';
 
 export type Position9 =
   | 'top-left'
@@ -10,6 +19,14 @@ export type Position9 =
   | 'bottom-left'
   | 'bottom-center'
   | 'bottom-right';
+
+export interface ExtraSignPlacement {
+  page: number;
+  freeX: number;
+  freeY: number;
+  scale: number;
+  stampMode?: StampMode;
+}
 
 export interface SignWorkerOptions {
   filePrefix: string;
@@ -27,10 +44,14 @@ export interface SignWorkerOptions {
   signerLocation?: string;
   signatureReason?: string;
   sealStyle?: 'clean' | 'audit_box';
+  stampMode?: StampMode;
   initialsText?: string;
   showPrintedName: boolean;
   includeDate: boolean;
   includeHash: boolean;
+  dateFormatted?: string;
+  lang?: 'es' | 'en';
+  extraPlacements?: ExtraSignPlacement[];
   metadata?: {
     title?: string;
     author?: string;
@@ -47,38 +68,209 @@ export interface SignWorkerMessageIn {
 
 export type SignWorkerMessageOut =
   | { type: 'progress'; percent: number; message: string }
-  | { type: 'result'; buffer: ArrayBuffer; totalPages: number }
+  | { type: 'result'; buffer: ArrayBuffer; totalPages: number; docHash: string }
   | { type: 'error'; message: string };
 
 /**
- * Calcula el hash SHA-256 criptográfico real del documento en RAM
+ * Truncates text gracefully so it fits within `maxWidthPt` using pdf-lib's actual glyph metrics.
  */
-async function computeDocumentHash(buffer: ArrayBuffer): Promise<string> {
+function fitTextToWidth(text: string, font: PDFFont, sizePt: number, maxWidthPt: number): string {
+  const safeText = sanitizeWinAnsiText(text);
+  if (!safeText) return '';
+  if (maxWidthPt <= 12) return safeText;
+
   try {
-    if (typeof crypto !== 'undefined' && crypto.subtle) {
-      // Calculamos el hash sobre los primeros 4MB para máxima rapidez
-      const sample =
-        buffer.byteLength > 4 * 1024 * 1024 ? buffer.slice(0, 4 * 1024 * 1024) : buffer;
-      const digest = await crypto.subtle.digest('SHA-256', sample);
-      const hashArray = Array.from(new Uint8Array(digest));
-      return hashArray
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-        .substring(0, 16)
-        .toUpperCase();
+    if (font.widthOfTextAtSize(safeText, sizePt) <= maxWidthPt) {
+      return safeText;
     }
-  } catch (err) {
-    console.warn('Crypto subtle no disponible en worker, usando fallback:', err);
+    const ellipsis = '...';
+    let trimmed = safeText;
+    while (trimmed.length > 3 && font.widthOfTextAtSize(trimmed + ellipsis, sizePt) > maxWidthPt) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return trimmed.length > 0 ? trimmed + ellipsis : safeText.slice(0, 1);
+  } catch {
+    return safeText;
   }
-  return (
-    Math.random().toString(36).substring(2, 10).toUpperCase() +
-    Math.random().toString(36).substring(2, 10).toUpperCase()
+}
+
+/**
+ * Renders one signature stamp onto a PDFPage using the exact shared layout engine and page rotation compensation.
+ */
+function drawStampOnPage(params: {
+  page: PDFPage;
+  embeddedSig: any;
+  freeX: number;
+  freeY: number;
+  scale: number;
+  stampMode: StampMode;
+  signerName: string;
+  signerRole: string;
+  signerId?: string;
+  signerLocation?: string;
+  signatureReason?: string;
+  showPrintedName: boolean;
+  includeDate: boolean;
+  includeHash: boolean;
+  dateFormatted: string;
+  docHash: string;
+  lang: 'es' | 'en';
+  fonts: { bold: PDFFont; regular: PDFFont; oblique: PDFFont };
+}) {
+  const { page, embeddedSig, fonts } = params;
+  if (!embeddedSig) return;
+
+  const { width: nativeW, height: nativeH } = page.getSize();
+  const pageRotation = (((page.getRotation()?.angle || 0) % 360) + 360) % 360;
+  const visualW = pageRotation === 90 || pageRotation === 270 ? nativeH : nativeW;
+  const visualH = pageRotation === 90 || pageRotation === 270 ? nativeW : nativeH;
+
+  const layout = computeSignatureStampLayout({
+    pageWidthPt: visualW,
+    pageHeightPt: visualH,
+    sigNaturalWidth: embeddedSig.width,
+    sigNaturalHeight: embeddedSig.height,
+    freeX: params.freeX,
+    freeY: params.freeY,
+    scale: params.scale,
+    stampMode: params.stampMode,
+    signerName: params.signerName,
+    signerRole: params.signerRole,
+    signerId: params.signerId,
+    signerLocation: params.signerLocation,
+    signatureReason: params.signatureReason,
+    showPrintedName: params.showPrintedName,
+    includeDate: params.includeDate,
+    includeHash: params.includeHash,
+    dateFormatted: params.dateFormatted,
+    docHash: params.docHash,
+    lang: params.lang,
+  });
+
+  const primaryColor = rgb(0.08, 0.08, 0.12);
+  const mutedColor = rgb(0.36, 0.39, 0.44);
+  const lineColor = rgb(0.68, 0.72, 0.78);
+  const auditBadgeBg = rgb(0.96, 0.97, 0.99);
+  const auditBorderColor = rgb(0.12, 0.45, 0.85);
+  const hashColor = rgb(0.02, 0.5, 0.35);
+
+  // Helper: converts top-down coordinates relative to the outer stamp box into native PDF draw coords
+  const toNativeRect = (relX: number, relTopY: number, rectW: number, rectH: number) => {
+    const vx = layout.leftPt + relX;
+    const vy = visualH - (layout.topPt + relTopY + rectH);
+    return visualPointToNative(vx, vy, nativeW, nativeH, pageRotation);
+  };
+
+  const toNativePoint = (relX: number, relTopY: number) => {
+    const vx = layout.leftPt + relX;
+    const vy = visualH - (layout.topPt + relTopY);
+    return visualPointToNative(vx, vy, nativeW, nativeH, pageRotation);
+  };
+
+  // 1. Audit Box background + header
+  if (params.stampMode === 'audit_box') {
+    const bgOrigin = toNativeRect(0, 0, layout.totalWidthPt, layout.totalHeightPt);
+    page.drawRectangle({
+      x: bgOrigin.x,
+      y: bgOrigin.y,
+      width: layout.totalWidthPt,
+      height: layout.totalHeightPt,
+      color: auditBadgeBg,
+      borderColor: auditBorderColor,
+      borderWidth: 1,
+      opacity: 0.96,
+      rotate: degrees(bgOrigin.rotation),
+    });
+
+    const headerOrigin = toNativeRect(0, 0, layout.totalWidthPt, layout.headerHeightPt);
+    page.drawRectangle({
+      x: headerOrigin.x,
+      y: headerOrigin.y,
+      width: layout.totalWidthPt,
+      height: layout.headerHeightPt,
+      color: auditBorderColor,
+      rotate: degrees(headerOrigin.rotation),
+    });
+
+    const headerTextPt = toNativePoint(6, layout.headerHeightPt - 4);
+    const headerFitted = fitTextToWidth(
+      layout.headerText,
+      fonts.bold,
+      6.2,
+      layout.totalWidthPt - 12,
+    );
+    page.drawText(headerFitted, {
+      x: headerTextPt.x,
+      y: headerTextPt.y,
+      size: 6.2,
+      font: fonts.bold,
+      color: rgb(1, 1, 1),
+      rotate: degrees(headerTextPt.rotation),
+    });
+  }
+
+  // 2. Signature PNG/JPG
+  const sigOrigin = toNativeRect(
+    layout.sigXInBoxPt,
+    layout.sigYInBoxPt,
+    layout.sigWidthPt,
+    layout.sigHeightPt,
   );
+  page.drawImage(embeddedSig, {
+    x: sigOrigin.x,
+    y: sigOrigin.y,
+    width: layout.sigWidthPt,
+    height: layout.sigHeightPt,
+    rotate: degrees(sigOrigin.rotation),
+  });
+
+  // 3. Divider line (notarial_line)
+  if (layout.hasDividerLine) {
+    const start = toNativePoint(0, layout.dividerYInBoxPt);
+    const end = toNativePoint(layout.totalWidthPt, layout.dividerYInBoxPt);
+    page.drawLine({
+      start: { x: start.x, y: start.y },
+      end: { x: end.x, y: end.y },
+      thickness: 0.85,
+      color: lineColor,
+    });
+  }
+
+  // 4. Metadata text lines
+  const textXRel = layout.padXPt;
+  const maxTextW = Math.max(24, layout.totalWidthPt - layout.padXPt * 2 - 2);
+
+  for (const line of layout.lines) {
+    const font =
+      line.fontStyle === 'bold'
+        ? fonts.bold
+        : line.fontStyle === 'oblique'
+          ? fonts.oblique
+          : fonts.regular;
+    const color =
+      line.colorType === 'hash'
+        ? hashColor
+        : line.colorType === 'muted'
+          ? mutedColor
+          : primaryColor;
+
+    const fitted = fitTextToWidth(line.text, font, line.sizePt, maxTextW);
+    if (!fitted) continue;
+
+    const pt = toNativePoint(textXRel, line.baselineFromStampPt);
+    page.drawText(fitted, {
+      x: pt.x,
+      y: pt.y,
+      size: line.sizePt,
+      font,
+      color,
+      rotate: degrees(pt.rotation),
+    });
+  }
 }
 
 self.onmessage = async (e: MessageEvent<SignWorkerMessageIn>) => {
   const { action, arrayBuffer, password, options } = e.data;
-
   if (action !== 'sign') return;
 
   try {
@@ -90,21 +282,28 @@ self.onmessage = async (e: MessageEvent<SignWorkerMessageIn>) => {
       } as SignWorkerMessageOut);
     };
 
-    postProgress(8, 'Analizando estructura binaria del documento PDF...');
+    const lang: 'es' | 'en' = options.lang === 'en' ? 'en' : 'es';
+    postProgress(
+      8,
+      lang === 'es'
+        ? 'Analizando estructura binaria del documento PDF...'
+        : 'Analyzing PDF binary structure...',
+    );
 
-    const loadOptions: any = {};
-    if (password) {
-      loadOptions.password = password;
-    } else {
-      loadOptions.ignoreEncryption = true;
-    }
+    const loadOptions: Record<string, unknown> = password
+      ? { password }
+      : { ignoreEncryption: true };
 
     const pdfDoc = await PDFDocument.load(arrayBuffer, loadOptions);
     const pages = pdfDoc.getPages();
     const totalPages = pages.length;
 
     if (totalPages === 0) {
-      throw new Error('El documento PDF no contiene páginas válidas para procesar.');
+      throw new Error(
+        lang === 'es'
+          ? 'El documento PDF no contiene páginas válidas para procesar.'
+          : 'The PDF document contains no valid pages.',
+      );
     }
 
     const {
@@ -122,415 +321,258 @@ self.onmessage = async (e: MessageEvent<SignWorkerMessageIn>) => {
       signerLocation,
       signatureReason,
       sealStyle = 'clean',
+      stampMode: explicitStampMode,
       initialsText,
       showPrintedName,
       includeDate,
       includeHash,
+      dateFormatted: providedDate,
+      extraPlacements = [],
       metadata,
     } = options;
 
-    postProgress(18, 'Calculando firma criptográfica SHA-256 e inyectando metadatos...');
+    const stampMode: StampMode =
+      explicitStampMode ?? (sealStyle === 'audit_box' ? 'audit_box' : 'notarial_line');
 
-    // Cálculo del hash de auditoría real
-    const docHash = includeHash ? await computeDocumentHash(arrayBuffer) : '';
+    postProgress(
+      18,
+      lang === 'es'
+        ? 'Calculando firma criptográfica SHA-256 e inyectando metadatos...'
+        : 'Computing cryptographic SHA-256 digest and metadata...',
+    );
 
-    // Metadatos empresariales estándar
-    if (metadata) {
-      if (metadata.title) pdfDoc.setTitle(metadata.title);
-      if (metadata.author) pdfDoc.setAuthor(metadata.author);
-      if (metadata.subject) pdfDoc.setSubject(metadata.subject);
-    }
+    const docHash = await computeDocumentShortHash(arrayBuffer);
+
+    if (metadata?.title) pdfDoc.setTitle(sanitizeWinAnsiText(metadata.title));
+    if (metadata?.author) pdfDoc.setAuthor(sanitizeWinAnsiText(metadata.author));
+    if (metadata?.subject) pdfDoc.setSubject(sanitizeWinAnsiText(metadata.subject));
     if (signerName && signerName.trim()) {
-      pdfDoc.setAuthor(signerName.trim());
+      pdfDoc.setAuthor(sanitizeWinAnsiText(signerName));
     }
-    pdfDoc.setProducer('PDFBlack Enterprise Sign Engine v5.0 (Zero-Knowledge In-RAM)');
+    pdfDoc.setSubject(`PDFBlack Signed Document | SHA-256: ${docHash}`);
+    pdfDoc.setKeywords([
+      `PDFBlack-SHA256:${docHash}`,
+      ...(signerName?.trim() ? [`Signer:${sanitizeWinAnsiText(signerName)}`] : []),
+    ]);
+    pdfDoc.setProducer('PDFBlack Enterprise Sign Engine v5.1 (Zero-Knowledge In-RAM)');
     pdfDoc.setModificationDate(new Date());
 
-    // Determinar qué páginas reciben la firma completa y cuáles la rúbrica / VoBo
-    const fullSignPages = new Set<number>();
-    const voboPages = new Set<number>();
+    const { fullSignPages, voboPages } = resolveSignPageTargets(
+      pageScope,
+      targetPage,
+      totalPages,
+      customPageRange,
+    );
 
-    const safeTargetPage = Math.max(1, Math.min(totalPages, targetPage));
-
-    if (pageScope === 'all') {
-      for (let i = 1; i <= totalPages; i++) fullSignPages.add(i);
-    } else if (pageScope === 'vobo') {
-      // En modo VoBo, la firma principal va en targetPage (o última hoja) y todas las demás reciben VoBo
-      fullSignPages.add(safeTargetPage);
-      for (let i = 1; i <= totalPages; i++) {
-        if (i !== safeTargetPage) voboPages.add(i);
-      }
-    } else if (pageScope === 'custom' && customPageRange) {
-      const parts = customPageRange.split(',');
-      parts.forEach((part) => {
-        const trimmed = part.trim();
-        if (trimmed.includes('-')) {
-          const [start, end] = trimmed.split('-').map(Number);
-          if (!isNaN(start) && !isNaN(end)) {
-            for (let p = Math.min(start, end); p <= Math.max(start, end); p++) {
-              if (p >= 1 && p <= totalPages) fullSignPages.add(p);
-            }
-          }
-        } else {
-          const num = Number(trimmed);
-          if (!isNaN(num) && num >= 1 && num <= totalPages) fullSignPages.add(num);
-        }
-      });
-    } else {
-      fullSignPages.add(safeTargetPage);
-    }
-
-    // Incrustar imagen de la firma (PNG con transparencia o JPG)
     let embeddedSig: any = null;
-    if (signatureBuffer) {
-      if (signatureMime === 'image/jpeg') {
+    if (signatureBuffer && signatureBuffer.byteLength > 0) {
+      if (signatureMime === 'image/jpeg' || signatureMime === 'image/jpg') {
         embeddedSig = await pdfDoc.embedJpg(signatureBuffer);
       } else {
         embeddedSig = await pdfDoc.embedPng(signatureBuffer);
       }
     }
 
-    // Cargar fuentes vectoriales integradas de alta fidelidad
     const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const fontOblique = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
-
-    const primaryColor = rgb(0.08, 0.08, 0.12);
-    const mutedColor = rgb(0.38, 0.4, 0.45);
-    const lineColor = rgb(0.7, 0.73, 0.78);
-    const auditBadgeBg = rgb(0.96, 0.97, 0.99);
-    const auditBorderColor = rgb(0.12, 0.45, 0.85);
-    const hashColor = rgb(0.02, 0.5, 0.35);
+    const fonts = { bold: fontBold, regular: fontRegular, oblique: fontOblique };
 
     const now = new Date();
-    const dateFormatted = `${now.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`;
+    const locale = lang === 'en' ? 'en-US' : 'es-ES';
+    const dateFormatted =
+      providedDate ||
+      `${now.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}`;
 
+    const safeExtras = extraPlacements.filter((p) => p.page >= 1 && p.page <= totalPages);
+    const totalOps = Math.max(1, fullSignPages.size + voboPages.size + safeExtras.length);
     let count = 0;
-    const totalOps = fullSignPages.size + voboPages.size;
 
-    // 1. APLICAR FIRMA PRINCIPAL
+    // 1. Primary signature stamp(s)
     for (const pageNum of fullSignPages) {
       count++;
       const currentPercent = 25 + Math.floor((count / totalOps) * 60);
       postProgress(
         currentPercent,
-        `Estampando firma digital en página ${pageNum} de ${totalPages}...`,
+        lang === 'es'
+          ? `Estampando firma digital en página ${pageNum} de ${totalPages}...`
+          : `Stamping digital signature on page ${pageNum} of ${totalPages}...`,
       );
 
-      const page = pages[pageNum - 1];
-      const { width, height } = page.getSize();
-
-      if (embeddedSig) {
-        const bw = 175 * (scale / 100);
-        const bh = (embeddedSig.height / embeddedSig.width) * bw;
-
-        const xPct = freeX / 100;
-        const yPct = freeY / 100;
-        let x = xPct * width - bw / 2;
-        let y = (1 - yPct) * height - bh / 2;
-
-        x = Math.max(15, Math.min(width - bw - 15, x));
-        y = Math.max(70, Math.min(height - bh - 25, y));
-
-        // ── ESTILO: CAJA DE AUDITORÍA EMPRESARIAL (SEAL BOX) ──
-        if (sealStyle === 'audit_box') {
-          const boxPadding = 8;
-          const boxWidth = Math.max(bw + boxPadding * 2, 195);
-          let extraLinesCount = 0;
-          if (showPrintedName && signerName?.trim()) extraLinesCount++;
-          if (signerRole?.trim()) extraLinesCount++;
-          if (signerId?.trim()) extraLinesCount++;
-          if (signatureReason?.trim()) extraLinesCount++;
-          if (signerLocation?.trim()) extraLinesCount++;
-          if (includeDate) extraLinesCount++;
-          if (includeHash) extraLinesCount++;
-
-          const boxHeight = bh + extraLinesCount * 10.5 + 30;
-          const boxX = Math.max(10, Math.min(width - boxWidth - 10, x - boxPadding));
-          const boxY = Math.max(15, y - (boxHeight - bh - boxPadding));
-
-          // Fondo elegante
-          page.drawRectangle({
-            x: boxX,
-            y: boxY,
-            width: boxWidth,
-            height: boxHeight,
-            color: auditBadgeBg,
-            borderColor: auditBorderColor,
-            borderWidth: 1,
-            opacity: 0.95,
-          });
-
-          // Cabecera del sello de auditoría
-          page.drawRectangle({
-            x: boxX,
-            y: boxY + boxHeight - 14,
-            width: boxWidth,
-            height: 14,
-            color: auditBorderColor,
-          });
-
-          page.drawText('VERIFICADO • FIRMA DIGITAL PDFBLACK', {
-            x: boxX + 6,
-            y: boxY + boxHeight - 10,
-            size: 6.5,
-            font: fontBold,
-            color: rgb(1, 1, 1),
-          });
-
-          // Estampar imagen manuscrita de firma
-          page.drawImage(embeddedSig, {
-            x: boxX + (boxWidth - bw) / 2,
-            y: boxY + boxHeight - 18 - bh,
-            width: bw,
-            height: bh,
-          });
-
-          // Textos de auditoría
-          let textY = boxY + boxHeight - 22 - bh;
-
-          if (showPrintedName && signerName?.trim()) {
-            page.drawText(signerName.trim(), {
-              x: boxX + 8,
-              y: textY,
-              size: 8,
-              font: fontBold,
-              color: primaryColor,
-            });
-            textY -= 10;
-          }
-
-          if (signerRole?.trim()) {
-            page.drawText(signerRole.trim(), {
-              x: boxX + 8,
-              y: textY,
-              size: 7,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            textY -= 9.5;
-          }
-
-          if (signerId?.trim()) {
-            page.drawText(`ID/DNI: ${signerId.trim()}`, {
-              x: boxX + 8,
-              y: textY,
-              size: 6.5,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            textY -= 9;
-          }
-
-          if (signatureReason?.trim()) {
-            page.drawText(`Motivo: ${signatureReason.trim()}`, {
-              x: boxX + 8,
-              y: textY,
-              size: 6.5,
-              font: fontOblique,
-              color: primaryColor,
-            });
-            textY -= 9;
-          }
-
-          if (signerLocation?.trim()) {
-            page.drawText(`Lugar: ${signerLocation.trim()}`, {
-              x: boxX + 8,
-              y: textY,
-              size: 6.5,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            textY -= 9;
-          }
-
-          if (includeDate) {
-            page.drawText(`Fecha: ${dateFormatted}`, {
-              x: boxX + 8,
-              y: textY,
-              size: 6.5,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            textY -= 9;
-          }
-
-          if (includeHash && docHash) {
-            page.drawText(`SHA-256: ${docHash}`, {
-              x: boxX + 8,
-              y: textY,
-              size: 6,
-              font: fontBold,
-              color: hashColor,
-            });
-          }
-        }
-        // ── ESTILO: LIMPIO TRADICIONAL (CLEAN SIGNATURE) ──
-        else {
-          page.drawImage(embeddedSig, { x, y, width: bw, height: bh });
-
-          // Línea divisoria elegante
-          page.drawLine({
-            start: { x, y: y - 3 },
-            end: { x: x + bw, y: y - 3 },
-            thickness: 0.85,
-            color: lineColor,
-          });
-
-          let currentY = y - 13;
-
-          const printName = showPrintedName && signerName?.trim() ? signerName.trim() : '';
-          if (printName) {
-            page.drawText(printName, {
-              x,
-              y: currentY,
-              size: 8.5,
-              font: fontBold,
-              color: primaryColor,
-            });
-            currentY -= 10.5;
-          }
-
-          if (signerRole?.trim()) {
-            page.drawText(signerRole.trim(), {
-              x,
-              y: currentY,
-              size: 7.5,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            currentY -= 9.5;
-          }
-
-          if (signerId?.trim()) {
-            page.drawText(`ID: ${signerId.trim()}`, {
-              x,
-              y: currentY,
-              size: 7,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            currentY -= 9;
-          }
-
-          if (signatureReason?.trim()) {
-            page.drawText(`Motivo: ${signatureReason.trim()}`, {
-              x,
-              y: currentY,
-              size: 7,
-              font: fontOblique,
-              color: primaryColor,
-            });
-            currentY -= 9;
-          }
-
-          if (includeDate) {
-            page.drawText(`Firmado: ${dateFormatted}`, {
-              x,
-              y: currentY,
-              size: 7,
-              font: fontRegular,
-              color: mutedColor,
-            });
-            currentY -= 9;
-          }
-
-          if (includeHash && docHash) {
-            page.drawText(`HASH: ${docHash}`, {
-              x,
-              y: currentY,
-              size: 6.5,
-              font: fontBold,
-              color: hashColor,
-            });
-          }
-        }
-      }
+      drawStampOnPage({
+        page: pages[pageNum - 1],
+        embeddedSig,
+        freeX,
+        freeY,
+        scale,
+        stampMode,
+        signerName,
+        signerRole,
+        signerId,
+        signerLocation,
+        signatureReason,
+        showPrintedName,
+        includeDate,
+        includeHash,
+        dateFormatted,
+        docHash,
+        lang,
+        fonts,
+      });
     }
 
-    // 2. APLICAR VISTO BUENO / RÚBRICA (VOBO) EN LAS OTRAS PÁGINAS SI ESTÁ ACTIVO
+    // 2. Extra independent placements
+    for (const extra of safeExtras) {
+      count++;
+      const currentPercent = 25 + Math.floor((count / totalOps) * 60);
+      postProgress(
+        currentPercent,
+        lang === 'es'
+          ? `Estampando firma adicional en página ${extra.page}...`
+          : `Stamping additional signature on page ${extra.page}...`,
+      );
+
+      drawStampOnPage({
+        page: pages[extra.page - 1],
+        embeddedSig,
+        freeX: extra.freeX,
+        freeY: extra.freeY,
+        scale: extra.scale,
+        stampMode: extra.stampMode ?? stampMode,
+        signerName,
+        signerRole,
+        signerId,
+        signerLocation,
+        signatureReason,
+        showPrintedName,
+        includeDate,
+        includeHash,
+        dateFormatted,
+        docHash,
+        lang,
+        fonts,
+      });
+    }
+
+    // 3. VoBo / Initials stamps on remaining pages
     if (voboPages.size > 0) {
+      const primaryColor = rgb(0.08, 0.08, 0.12);
+      const mutedColor = rgb(0.36, 0.39, 0.44);
+      const auditBorderColor = rgb(0.12, 0.45, 0.85);
+      const shortDate = now.toLocaleDateString(locale);
+
       for (const pageNum of voboPages) {
         count++;
         const currentPercent = 25 + Math.floor((count / totalOps) * 60);
         postProgress(
           currentPercent,
-          `Estampando Visto Bueno (VoBo) en página ${pageNum} de ${totalPages}...`,
+          lang === 'es'
+            ? `Estampando Visto Bueno (VoBo) en página ${pageNum} de ${totalPages}...`
+            : `Stamping VoBo initials on page ${pageNum} of ${totalPages}...`,
         );
 
         const page = pages[pageNum - 1];
-        const { width } = page.getSize();
+        const { width: nativeW, height: nativeH } = page.getSize();
+        const pageRotation = (((page.getRotation()?.angle || 0) % 360) + 360) % 360;
+        const visualW = pageRotation === 90 || pageRotation === 270 ? nativeH : nativeW;
+        const visualH = pageRotation === 90 || pageRotation === 270 ? nativeW : nativeH;
 
-        // Estampar en margen inferior derecho de forma compacta y elegante
-        const voboWidth = 85;
-        const voboHeight = 32;
-        const vx = width - voboWidth - 18;
-        const vy = 16;
+        const vobo = computeVoBoBoxLayout(
+          visualW,
+          visualH,
+          initialsText,
+          signerName,
+          shortDate,
+          lang,
+        );
+
+        const vx = vobo.leftPt;
+        const vy = visualH - (vobo.topPt + vobo.heightPt);
+        const boxOrigin = visualPointToNative(vx, vy, nativeW, nativeH, pageRotation);
 
         page.drawRectangle({
-          x: vx,
-          y: vy,
-          width: voboWidth,
-          height: voboHeight,
+          x: boxOrigin.x,
+          y: boxOrigin.y,
+          width: vobo.widthPt,
+          height: vobo.heightPt,
           color: rgb(0.98, 0.98, 0.99),
           borderColor: rgb(0.75, 0.78, 0.85),
           borderWidth: 0.75,
-          opacity: 0.9,
+          opacity: 0.94,
+          rotate: degrees(boxOrigin.rotation),
         });
 
-        // Sello VoBo
-        page.drawText('Vo.Bo. / RÚBRICA', {
-          x: vx + 5,
-          y: vy + voboHeight - 9,
+        const t1 = visualPointToNative(
+          vx + 5,
+          vy + vobo.heightPt - 9,
+          nativeW,
+          nativeH,
+          pageRotation,
+        );
+        page.drawText(vobo.headerText, {
+          x: t1.x,
+          y: t1.y,
           size: 5.5,
           font: fontBold,
           color: auditBorderColor,
+          rotate: degrees(t1.rotation),
         });
 
-        const voboName =
-          initialsText?.trim() ||
-          signerName
-            ?.split(' ')
-            .map((n) => n[0])
-            .join('') + ' - Conforme';
-        page.drawText(voboName.substring(0, 18), {
-          x: vx + 5,
-          y: vy + 12,
+        const fittedInitials = fitTextToWidth(vobo.initialsLabel, fontBold, 7, vobo.widthPt - 10);
+        const t2 = visualPointToNative(vx + 5, vy + 12, nativeW, nativeH, pageRotation);
+        page.drawText(fittedInitials, {
+          x: t2.x,
+          y: t2.y,
           size: 7,
           font: fontBold,
           color: primaryColor,
+          rotate: degrees(t2.rotation),
         });
 
-        page.drawText(now.toLocaleDateString('es-ES'), {
-          x: vx + 5,
-          y: vy + 4,
+        const t3 = visualPointToNative(vx + 5, vy + 4, nativeW, nativeH, pageRotation);
+        page.drawText(vobo.dateText, {
+          x: t3.x,
+          y: t3.y,
           size: 5.5,
           font: fontRegular,
           color: mutedColor,
+          rotate: degrees(t3.rotation),
         });
       }
     }
 
-    postProgress(88, 'Optimizando estructura y comprimiendo PDF final...');
+    postProgress(
+      88,
+      lang === 'es'
+        ? 'Optimizando estructura y comprimiendo PDF final...'
+        : 'Optimizing structure and compressing final PDF...',
+    );
+
     const resultBytes = await pdfDoc.save({ useObjectStreams: true });
     const resultBuffer = resultBytes.buffer.slice(
       resultBytes.byteOffset,
       resultBytes.byteOffset + resultBytes.byteLength,
     ) as ArrayBuffer;
 
-    postProgress(100, '¡Documento PDF firmado con éxito!');
+    postProgress(
+      100,
+      lang === 'es' ? '¡Documento PDF firmado con éxito!' : 'PDF document signed successfully!',
+    );
     (self as unknown as Worker).postMessage(
       {
         type: 'result',
         buffer: resultBuffer,
         totalPages,
+        docHash,
       } as SignWorkerMessageOut,
       [resultBuffer],
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message =
+      error instanceof Error ? error.message : 'Error desconocido al firmar el documento PDF';
     (self as unknown as Worker).postMessage({
       type: 'error',
-      message: error?.message || 'Error desconocido al firmar el documento PDF',
+      message,
     } as SignWorkerMessageOut);
   }
 };

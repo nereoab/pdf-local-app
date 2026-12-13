@@ -6,6 +6,7 @@ import OptimizarToolClient from '@/components/OptimizarToolClient';
 import EditarToolClient from '@/components/EditarToolClient';
 import ConverterToolClient from '@/components/ConverterToolClient';
 import OrganizarToolClient from '@/components/OrganizarToolClient';
+import SolutionHero from '@/components/SolutionHero';
 import LongTailEditorialSectionEn from '@/components/LongTailEditorialSectionEn';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
@@ -92,6 +93,20 @@ export default async function LongTailSolutionEnPage({ params }: PageProps) {
   const parentFullUrl = `${SITE_URL}${solution.parentPath}`;
 
   // ─── STRUCTURED DATA SCHEMAS (JSON-LD) ───
+  const webPageSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    '@id': `${canonicalUrl}#webpage`,
+    url: canonicalUrl,
+    name: solution.h1,
+    description: solution.subtitle,
+    inLanguage: 'en',
+    dateModified: '2026-12-12',
+    isPartOf: { '@id': `${SITE_URL}/#website` },
+    author: { '@id': `${SITE_URL}/#organization` },
+    reviewedBy: { '@id': `${SITE_URL}/#organization` },
+  };
+
   const softwareSchema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -99,6 +114,8 @@ export default async function LongTailSolutionEnPage({ params }: PageProps) {
     url: canonicalUrl,
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Any',
+    author: { '@id': `${SITE_URL}/#organization` },
+    publisher: { '@id': `${SITE_URL}/#organization` },
     offers: {
       '@type': 'Offer',
       price: '0',
@@ -180,22 +197,39 @@ export default async function LongTailSolutionEnPage({ params }: PageProps) {
       {/* ─── STRUCTURED DATA (RICH SNIPPETS) ─── */}
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(webPageSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(softwareSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(breadcrumbSchema).replace(/</g, '\\u003c'),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(howToSchema).replace(/</g, '\\u003c'),
+        }}
       />
       {faqSchema && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(faqSchema).replace(/</g, '\\u003c'),
+          }}
         />
       )}
+
+      {/* ─── PRIMARY ABOVE-THE-FOLD HERO (H1 + E-E-A-T) ─── */}
+      <SolutionHero solution={solution} lang="en" />
 
       {/* ─── PRIMARY INTERACTIVE TOOL (IN-BROWSER WASM) ─── */}
       <div className="w-full">{renderToolComponent()}</div>

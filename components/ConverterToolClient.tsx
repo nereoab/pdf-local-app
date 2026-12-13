@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import ConverterSeoSection from '@/components/ConverterSeoSection';
-import { ToolLoadingFallback } from '@/components/ToolSeoHelpers';
+import { ToolLoadingFallback, useIsSolutionRoute } from '@/components/ToolSeoHelpers';
 import { CONVERTER_SEO_DATA } from '@/lib/converter-seo-data';
 
 const WordPdfConverter = dynamic(() => import('@/components/WordPdfConverter'), {
@@ -104,6 +104,7 @@ const PdfBlackWhiteConverter = dynamic(() => import('@/components/PdfBlackWhiteC
 });
 
 export default function ConverterToolClient({ toolKey }: { toolKey: string }) {
+  const isSolution = useIsSolutionRoute();
   const seoData = CONVERTER_SEO_DATA[toolKey];
 
   const renderConverter = () => {
@@ -143,7 +144,7 @@ export default function ConverterToolClient({ toolKey }: { toolKey: string }) {
     <main className="w-full px-4 sm:px-6 lg:px-8 py-8 flex flex-col items-center justify-start min-h-[calc(100vh-100px)] bg-[#09090b]">
       <div className="w-full max-w-7xl flex flex-col items-center">
         {renderConverter()}
-        {seoData && <ConverterSeoSection {...seoData} />}
+        {!isSolution && seoData && <ConverterSeoSection {...seoData} />}
       </div>
     </main>
   );

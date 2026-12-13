@@ -8,7 +8,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     competitorName: 'iLovePDF',
     metaTitle: 'PDFBlack vs iLovePDF — Comparativa de Privacidad | PDFBlack',
     metaDescription:
-      'Compara PDFBlack vs iLovePDF. Descubre por qué el procesamiento 100% local en tu navegador supera a iLovePDF en privacidad RGPD, velocidad y sin límites.',
+      'Compara PDFBlack vs iLovePDF. Descubre cómo una arquitectura local-first en tu navegador supera a iLovePDF en privacidad RGPD, velocidad y sin paywalls.',
     keywords: [
       'pdfblack vs ilovepdf',
       'comparativa ilovepdf',
@@ -21,7 +21,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     badge: 'COMPARATIVA TÉCNICA 2026',
     h1: 'PDFBlack vs iLovePDF: ¿Cuál deberías elegir para tus documentos?',
     subtitle:
-      'Análisis exhaustivo entre el estándar de procesamiento local sin servidores (PDFBlack) y la suite en la nube tradicional (iLovePDF).',
+      'Análisis exhaustivo entre la arquitectura local-first por defecto en navegador (PDFBlack) y la suite en la nube obligatoria (iLovePDF).',
     executiveSummary:
       'Mientras que iLovePDF requiere subir cada página de tus documentos a servidores remotos de terceros, PDFBlack procesa tus PDFs íntegramente en la memoria RAM de tu propio navegador usando WebAssembly. Esto garantiza privacidad matemática absoluta, velocidad sin tiempos de subida y cero límites de tamaño.',
     verdictTitle: 'El Veredicto: ¿Por qué PDFBlack es superior para documentos sensibles?',
@@ -145,7 +145,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
       },
       {
         q: '¿iLovePDF puede leer mis documentos subidos?',
-        a: 'Los términos de servicio de la mayoría de servicios en la nube establecen que los archivos se borran tras unas horas. Sin embargo, mientras el archivo está en sus servidores, existe riesgo de interceptación, brechas de seguridad o accesos accidentales. Con PDFBlack el archivo nunca sale de tu tarjeta de red, garantizando matemáticamente que nadie puede leerlo.',
+        a: 'Los servicios en la nube tradicionales suben y retienen cada archivo durante horas en servidores externos. En PDFBlack la edición, organización, firma y censura se ejecutan 100% en tu navegador, y los modos híbridos opcionales operan bajo TLS efímero sin almacenamiento persistente.',
       },
       {
         q: '¿Qué herramientas de PDFBlack sustituyen a iLovePDF?',
@@ -204,7 +204,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     subtitle:
       'Comparamos la suite gratuita en cliente PDFBlack con el modelo Freemium con límite de 2 tareas de Smallpdf.',
     executiveSummary:
-      'Smallpdf limita a los usuarios gratuitos a solo 2 operaciones por día antes de exigir un plan Pro de $12 USD/mes. PDFBlack ofrece las mismas operaciones (y más herramientas avanzadas como Foliado Bates, Censura permanente y Comparador visual) de forma 100% gratuita, ilimitada y sin subir datos a servidores.',
+      'Smallpdf limita a los usuarios gratuitos a solo 2 operaciones por día antes de exigir un plan Pro de $12 USD/mes. PDFBlack ofrece esas funciones (además de Foliado Bates, Censura forense y Comparador visual en RAM local) de forma gratuita, sin registro y con arquitectura local-first.',
     verdictTitle: 'El Veredicto: El fin de los paywalls artificiales',
     verdictText:
       'Smallpdf es una plataforma popular pero agresivamente monetizada que interrumpe tu flujo de trabajo tras 2 tareas. PDFBlack ofrece una alternativa profesional, ética y totalmente confidencial para particulares, estudiantes y empresas.',
@@ -342,7 +342,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     competitorName: 'iLovePDF',
     metaTitle: 'La Mejor Alternativa Privada a iLovePDF sin Subir Archivos | PDFBlack',
     metaDescription:
-      '¿Buscas una alternativa a iLovePDF segura y privada? PDFBlack procesa tus documentos PDF 100% en tu navegador (WASM). Cero servidores, sin registro y gratis.',
+      '¿Buscas una alternativa a iLovePDF segura y privada? PDFBlack procesa edición y organización PDF en tu navegador (WASM) con privacidad local-first, sin registro y gratis.',
     keywords: [
       'alternativa a ilovepdf',
       'alternativa privada ilovepdf',
@@ -354,9 +354,9 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     badge: 'ALTERNATIVA ZERO-KNOWLEDGE',
     h1: 'La Alternativa Privada y Segura a iLovePDF',
     subtitle:
-      'Todas las herramientas de edición, compresión y conversión de PDF sin subir jamás tus archivos a internet.',
+      'Edición, organización, censura y firma de PDF en la memoria local de tu navegador, más conversores con modo local y TLS efímero opcional.',
     executiveSummary:
-      'Si tu empresa o profesión te exige no compartir datos con servidores externos, PDFBlack es el sustituto definitivo de iLovePDF. Diseñado con arquitectura Zero-Knowledge y WebAssembly, toda la manipulación ocurre en la memoria RAM de tu equipo.',
+      'Si tu trabajo exige minimizar la exposición de datos en servidores de terceros, PDFBlack ofrece una alternativa local-first frente a iLovePDF: toda la edición, organización, firma, OCR y censura ocurre en la RAM de tu equipo mediante WebAssembly, mientras los motores Office opcionales evitan todo almacenamiento persistente.',
     verdictTitle: 'Seguridad Total: La razón por la que profesionales eligen PDFBlack',
     verdictText:
       'Abogados, médicos, auditores fiscales y entidades bancarias no pueden utilizar suites en la nube convencionales sin violar el secreto profesional o el RGPD. PDFBlack es la primera suite completa que resuelve esta necesidad con tecnología cliente pura.',
@@ -364,9 +364,9 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
       {
         title: 'Destino de tus Archivos',
         pdfblack:
-          'Permanecen en la memoria RAM de tu dispositivo. Se destruyen al cerrar la pestaña.',
-        competitor: 'Se envían por internet y se guardan temporalmente en servidores externos.',
-        benefit: 'Imposibilidad física de fugas de datos en servidores externos.',
+          'Ejecución local en RAM en herramientas nativas PDF y transporte TLS efímero sin retención en motores híbridos opcionales.',
+        competitor: 'Subida obligatoria de todos tus archivos a servidores externos de terceros.',
+        benefit: 'Cero persistencia en disco y control real sobre cuándo procesas offline.',
       },
       {
         title: 'Restricciones de Datos Médicos / Financieros',
@@ -390,7 +390,7 @@ export const COMPARISONS_ES: Record<string, ComparisonPageData> = {
     ],
     features: [
       {
-        name: 'Procesamiento 100% Local (In-Browser WASM)',
+        name: 'Procesamiento Local-First (WASM) en Edición/Organización',
         category: 'privacidad',
         pdfblack: true,
         competitor: false,
@@ -655,17 +655,17 @@ export const COMPARISONS_EN: Record<string, ComparisonPageData> = {
     badge: 'TECHNICAL COMPARISON 2026',
     h1: 'PDFBlack vs iLovePDF: Which One Should You Trust With Your Files?',
     subtitle:
-      'A side-by-side analysis between modern zero-knowledge local browser processing (PDFBlack) and legacy cloud servers (iLovePDF).',
+      'A side-by-side analysis between modern local-first in-browser PDF processing (PDFBlack) and mandatory cloud uploads (iLovePDF).',
     executiveSummary:
-      'While iLovePDF requires uploading every page of your sensitive documents to remote third-party cloud servers, PDFBlack processes all PDFs entirely in your browser RAM using WebAssembly. This delivers mathematical privacy, zero upload lag, and unlimited file sizes.',
+      'While iLovePDF requires uploading every document to third-party cloud servers, PDFBlack executes PDF editing, merging, splitting, Bates numbering, OCR, and redaction locally inside your browser RAM via WebAssembly—offering zero retention even on optional hybrid conversions.',
     verdictTitle: 'The Verdict: Why PDFBlack is the Superior Choice for Confidential Data',
     verdictText:
-      'When working with legal contracts, tax filings, healthcare records, or confidential corporate presentations, uploading files to cloud servers represents an inherent security and compliance risk. PDFBlack completely eliminates that attack vector by keeping processing strictly on your local device.',
+      'When working with legal contracts, tax filings, healthcare records, or confidential presentations, mandatory cloud uploads introduce third-party retention risk. PDFBlack minimizes that attack surface with local-first WebAssembly execution.',
     keyDifferences: [
       {
         title: 'Data Architecture',
         pdfblack:
-          '100% local RAM execution via WebAssembly & Web Workers. Files never leave your device.',
+          'Local-first RAM execution via WebAssembly & Web Workers, with optional zero-retention TLS engines.',
         competitor: 'Mandatory file upload to remote cloud servers (AWS/Google Cloud).',
         benefit:
           'Absolute privacy and instant GDPR/HIPAA compliance with zero data transfer agreements.',
@@ -816,7 +816,7 @@ export const COMPARISONS_EN: Record<string, ComparisonPageData> = {
     competitorName: 'Smallpdf',
     metaTitle: 'PDFBlack vs Smallpdf — Privacy & Daily Limits | PDFBlack',
     metaDescription:
-      'Compare PDFBlack vs Smallpdf. Learn why PDFBlack is the best free alternative with zero sign-ups, no 2-task daily limits, and 100% local privacy.',
+      'Compare PDFBlack vs Smallpdf. Learn why PDFBlack stands out with zero sign-ups, no 2-task daily caps, and local-first in-browser privacy.',
     keywords: [
       'pdfblack vs smallpdf',
       'smallpdf comparison',
@@ -830,7 +830,7 @@ export const COMPARISONS_EN: Record<string, ComparisonPageData> = {
     subtitle:
       'Compare client-side privacy in PDFBlack against Smallpdf restrictive freemium model with its 2-task daily limit.',
     executiveSummary:
-      'Smallpdf limits free users to only 2 operations per day before demanding a $12 USD/month Pro plan. PDFBlack provides those same operations (plus specialized tools like Bates Numbering, Permanent Redaction, and Side-by-Side Comparison) 100% free, unlimited, and without server uploads.',
+      'Smallpdf limits free users to only 2 operations per day before demanding a $12 USD/month Pro plan. PDFBlack provides unlimited core editing, organizing, Bates numbering, redaction, and comparison inside browser RAM without paywalls.',
     verdictTitle: 'The Verdict: Eliminate Artificial Workflow Paywalls',
     verdictText:
       'Smallpdf is heavily commercialized and routinely halts user workflows after just 2 tasks. PDFBlack provides an ethical, professional, and zero-knowledge alternative tailored for businesses, law firms, and students.',
@@ -1009,7 +1009,7 @@ export const COMPARISONS_EN: Record<string, ComparisonPageData> = {
     ],
     features: [
       {
-        name: '100% Client-Side Processing (In-Browser WASM)',
+        name: 'Local-First Core Processing (In-Browser WASM)',
         category: 'privacidad',
         pdfblack: true,
         competitor: false,

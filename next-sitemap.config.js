@@ -10,7 +10,8 @@ module.exports = {
     ],
   },
   exclude: [
-    '/',
+    '/es',
+    '/es/*',
     '/api/*',
     '/admin/*',
     '/share',
@@ -88,49 +89,27 @@ module.exports = {
       '/en/contact',
       '/en/legal-notice',
       '/en/dpa',
+      '/en/about',
+      '/en/trust',
       '/en/solutions',
       '/en/solutions/compress-pdf-to-200kb',
       '/en/solutions/compress-pdf-to-1mb',
-      '/en/solutions/compress-pdf-to-100kb',
       '/en/solutions/remove-camscanner-watermark',
       '/en/solutions/bates-numbering-legal-pdf',
       '/en/solutions/reverse-bates-numbering-pdf',
-      '/en/solutions/redact-pdf-free-permanently',
-      '/en/solutions/repair-corrupted-pdf-file',
-      '/en/solutions/edit-pdf-text-without-formatting-loss',
-      '/en/solutions/sign-pdf-online-without-printing',
-      '/en/solutions/convert-pdf-to-editable-word-doc',
-      '/en/solutions/extract-tables-from-pdf-to-excel',
       // Organizar Long-tail (EN)
       '/en/solutions/merge-pdf-for-court-filings-and-bids',
       '/en/solutions/combine-thesis-chapters-pdf',
-      '/en/solutions/extract-specific-pages-from-pdf',
-      '/en/solutions/split-pdf-by-sections-or-chapters',
       '/en/solutions/remove-blank-pages-from-pdf',
-      '/en/solutions/reverse-pdf-page-order',
       '/en/solutions/rotate-landscape-blueprints-pdf',
       '/en/solutions/crop-white-margins-pdf-for-printing',
-      '/en/solutions/crop-all-pages-in-pdf-online',
       '/en/solutions/crop-pdf-for-kindle-and-tablet',
       // Optimizar Long-tail (EN)
       '/en/solutions/compress-pdf-for-email-attachment',
-      '/en/solutions/encrypt-confidential-pdf-aes256-offline',
-      '/en/solutions/unlock-pdf-print-copy-permissions',
-      '/en/solutions/compare-two-pdf-contract-versions',
-      // Editar Long-tail (EN)
-      '/en/solutions/searchable-ocr-pdf-without-uploading',
-      '/en/solutions/watermark-draft-confidential-pdf',
       // Convertir Long-tail (EN)
-      '/en/solutions/convert-word-to-pdf-exact-formatting',
       '/en/solutions/fit-excel-spreadsheet-to-single-page-pdf',
-      '/en/solutions/combine-photos-receipts-into-one-pdf',
-      '/en/solutions/convert-pdf-pages-to-high-res-jpg',
-      '/en/solutions/convert-pdf-to-editable-powerpoint-slides',
-      '/en/solutions/save-powerpoint-presentation-as-pdf',
       '/en/solutions/extract-plain-text-from-pdf-without-format',
-      '/en/solutions/convert-txt-notes-to-formatted-pdf',
       '/en/solutions/convert-pdf-to-responsive-html-code',
-      '/en/solutions/save-webpage-or-html-code-as-pdf',
       // Comparisons & Alternatives (EN)
       '/en/compare/pdfblack-vs-ilovepdf',
       '/en/compare/pdfblack-vs-smallpdf',
@@ -153,7 +132,7 @@ module.exports = {
     ];
 
     const results = [];
-    for (const r of ['/es', '/soluciones', ...enRoutes]) {
+    for (const r of ['/', '/soluciones', ...enRoutes]) {
       results.push(await config.transform(config, r));
     }
     return results;
@@ -161,7 +140,7 @@ module.exports = {
 
   transform: async (config, path) => {
     const ROUTE_PAIRS = {
-      '/es': '/en',
+      '/': '/en',
       '/soluciones': '/en/solutions',
       '/organizar': '/en/organize',
       '/optimizar': '/en/optimize',
@@ -204,70 +183,34 @@ module.exports = {
       '/contacto': '/en/contact',
       '/aviso-legal': '/en/legal-notice',
       '/dpa': '/en/dpa',
+      '/sobre-nosotros': '/en/about',
+      '/trust': '/en/trust',
       // Soluciones Long-Tail (Spanish <-> English)
       '/soluciones/comprimir-pdf-a-200kb': '/en/solutions/compress-pdf-to-200kb',
       '/soluciones/comprimir-pdf-a-1mb': '/en/solutions/compress-pdf-to-1mb',
-      '/soluciones/comprimir-pdf-a-100kb': '/en/solutions/compress-pdf-to-100kb',
       '/soluciones/quitar-marca-agua-camscanner': '/en/solutions/remove-camscanner-watermark',
       '/soluciones/foliar-expediente-judicial': '/en/solutions/bates-numbering-legal-pdf',
       '/soluciones/foliar-pdf-de-atras-hacia-adelante': '/en/solutions/reverse-bates-numbering-pdf',
-      '/soluciones/censurar-datos-personales-pdf': '/en/solutions/redact-pdf-free-permanently',
-      '/soluciones/reparar-pdf-danado': '/en/solutions/repair-corrupted-pdf-file',
-      '/soluciones/editar-texto-pdf-sin-desconfigurar':
-        '/en/solutions/edit-pdf-text-without-formatting-loss',
-      '/soluciones/firmar-pdf-sin-imprimir': '/en/solutions/sign-pdf-online-without-printing',
-      '/soluciones/convertir-pdf-a-word-editable': '/en/solutions/convert-pdf-to-editable-word-doc',
-      '/soluciones/convertir-tabla-pdf-a-excel': '/en/solutions/extract-tables-from-pdf-to-excel',
       // Organizar Soluciones
       '/soluciones/unir-pdf-para-licitaciones-y-tramites':
         '/en/solutions/merge-pdf-for-court-filings-and-bids',
       '/soluciones/unir-capitulos-tesis-pdf': '/en/solutions/combine-thesis-chapters-pdf',
-      '/soluciones/extraer-paginas-pdf-separadas': '/en/solutions/extract-specific-pages-from-pdf',
-      '/soluciones/dividir-pdf-por-capitulos-rangos':
-        '/en/solutions/split-pdf-by-sections-or-chapters',
       '/soluciones/quitar-hojas-en-blanco-pdf': '/en/solutions/remove-blank-pages-from-pdf',
-      '/soluciones/invertir-orden-paginas-pdf': '/en/solutions/reverse-pdf-page-order',
       '/soluciones/rotar-planos-horizontales-pdf': '/en/solutions/rotate-landscape-blueprints-pdf',
       '/soluciones/recortar-margenes-blancos-pdf':
         '/en/solutions/crop-white-margins-pdf-for-printing',
-      '/soluciones/recortar-todas-las-paginas-pdf': '/en/solutions/crop-all-pages-in-pdf-online',
       '/soluciones/recortar-pdf-para-kindle-y-tablet':
         '/en/solutions/crop-pdf-for-kindle-and-tablet',
       // Optimizar Soluciones
       '/soluciones/comprimir-pdf-para-correo-gmail':
         '/en/solutions/compress-pdf-for-email-attachment',
-      '/soluciones/proteger-pdf-con-contrasena-sin-subir-a-nube':
-        '/en/solutions/encrypt-confidential-pdf-aes256-offline',
-      '/soluciones/desbloquear-pdf-para-imprimir-o-copiar':
-        '/en/solutions/unlock-pdf-print-copy-permissions',
-      '/soluciones/comparar-dos-versiones-contrato-pdf':
-        '/en/solutions/compare-two-pdf-contract-versions',
-      // Editar Soluciones
-      '/soluciones/convertir-pdf-escaneado-a-texto-seleccionable':
-        '/en/solutions/searchable-ocr-pdf-without-uploading',
-      '/soluciones/poner-marca-agua-borrador-confidencial':
-        '/en/solutions/watermark-draft-confidential-pdf',
       // Convertir Soluciones
-      '/soluciones/convertir-docx-a-pdf-sin-mover-fuentes':
-        '/en/solutions/convert-word-to-pdf-exact-formatting',
       '/soluciones/ajustar-hoja-excel-a-una-pagina-pdf':
         '/en/solutions/fit-excel-spreadsheet-to-single-page-pdf',
-      '/soluciones/unir-fotos-e-imagenes-en-un-solo-pdf':
-        '/en/solutions/combine-photos-receipts-into-one-pdf',
-      '/soluciones/extraer-imagenes-pdf-alta-resolucion':
-        '/en/solutions/convert-pdf-pages-to-high-res-jpg',
-      '/soluciones/convertir-pdf-a-diapositivas-powerpoint':
-        '/en/solutions/convert-pdf-to-editable-powerpoint-slides',
-      '/soluciones/guardar-presentacion-powerpoint-a-pdf':
-        '/en/solutions/save-powerpoint-presentation-as-pdf',
       '/soluciones/extraer-texto-plano-de-pdf-sin-formato':
         '/en/solutions/extract-plain-text-from-pdf-without-format',
-      '/soluciones/convertir-notas-txt-a-pdf-formateado':
-        '/en/solutions/convert-txt-notes-to-formatted-pdf',
       '/soluciones/convertir-pdf-a-codigo-html-responsive':
         '/en/solutions/convert-pdf-to-responsive-html-code',
-      '/soluciones/guardar-pagina-web-o-codigo-html-en-pdf':
-        '/en/solutions/save-webpage-or-html-code-as-pdf',
       // Comparativas y Alternativas (ES <-> EN)
       '/comparar/pdfblack-vs-ilovepdf': '/en/compare/pdfblack-vs-ilovepdf',
       '/comparar/pdfblack-vs-smallpdf': '/en/compare/pdfblack-vs-smallpdf',
@@ -299,7 +242,7 @@ module.exports = {
     let priority = config.priority;
     let changefreq = config.changefreq;
 
-    if (path === '/es' || path === '/en') {
+    if (path === '/' || path === '/en') {
       priority = 1.0;
       changefreq = 'daily';
     } else if (
@@ -374,14 +317,17 @@ module.exports = {
     }
 
     const isEn = path.startsWith('/en');
-    const esPath = isEn ? INVERTED_PAIRS[path] || '/es' : path;
+    const esPath = isEn ? INVERTED_PAIRS[path] || '/' : path;
     const enPath = isEn ? path : ROUTE_PAIRS[path] || null;
     const xDefaultPath =
-      esPath === '/es' ? '/en' : esPath === '/soluciones' ? '/en/solutions' : esPath;
+      esPath === '/' ? '/en' : esPath === '/soluciones' ? '/en/solutions' : esPath;
+
+    const esHref = esPath === '/' ? config.siteUrl : `${config.siteUrl}${esPath}`;
+    const xDefaultHref = xDefaultPath === '/' ? config.siteUrl : `${config.siteUrl}${xDefaultPath}`;
 
     const alternateRefs = [
-      { href: `${config.siteUrl}${esPath}`, hreflang: 'es', hrefIsAbsolute: true },
-      { href: `${config.siteUrl}${xDefaultPath}`, hreflang: 'x-default', hrefIsAbsolute: true },
+      { href: esHref, hreflang: 'es', hrefIsAbsolute: true },
+      { href: xDefaultHref, hreflang: 'x-default', hrefIsAbsolute: true },
     ];
 
     if (enPath) {

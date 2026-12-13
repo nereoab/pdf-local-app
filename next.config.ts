@@ -9,6 +9,11 @@ const bundleAnalyzer = withBundleAnalyzer({
 });
 
 const nextConfig: NextConfig = {
+  // ── Global Not Found para Multiple Root Layouts (app/(es) y app/en) ──
+  experimental: {
+    globalNotFound: true,
+  },
+
   // ── Standalone output solo para Docker cuando se define BUILD_STANDALONE ──
   ...(process.env.BUILD_STANDALONE === 'true' ? { output: 'standalone' } : {}),
 
@@ -102,9 +107,11 @@ const nextConfig: NextConfig = {
   },
 
   // ── Redirecciones 301 Canónicas Anti-Canibalización SEO ──
-  // Nota: La raíz '/' se gestiona dinámicamente en proxy.ts para detección de idioma (ES / EN)
+  // La raíz '/' sirve español directamente (HTTP 200); consolidar '/es' hacia '/' vía 301
   async redirects() {
     return [
+      { source: '/es', destination: '/', permanent: true },
+      { source: '/es/:path*', destination: '/:path*', permanent: true },
       {
         source: '/desbloquear',
         destination: '/optimizar/desbloquear',

@@ -2064,11 +2064,11 @@ export default function PowerPointPdfConverter({
                 <span>
                   {mode === 'powerpoint-to-pdf'
                     ? isEs
-                      ? 'Motor de Conversión PPTX a PDF Vectorial v5.0 • 100% Local'
-                      : 'PPTX to Vector PDF Conversion Engine v5.0 • 100% Local'
+                      ? 'Motor PPTX a PDF v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'PPTX to PDF Engine v5.0 • Local RAM & Optional TLS'
                     : isEs
-                      ? 'Motor de Reconstrucción Diapositivas PPTX v5.0 • 100% Local'
-                      : 'PPTX Slide Reconstruction Engine v5.0 • 100% Local'}
+                      ? 'Motor Diapositivas PPTX v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'PPTX Slide Engine v5.0 • Local RAM & Optional TLS'}
                 </span>
               </div>
 
@@ -2129,12 +2129,12 @@ export default function PowerPointPdfConverter({
                 </div>
                 <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
                   <span className="text-emerald-400 font-bold text-xs block mb-1">
-                    {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
+                    {isEs ? '✓ Control Local o TLS Efímero' : '✓ Local RAM or Ephemeral TLS'}
                   </span>
                   <span className="text-zinc-400 text-[11px] leading-tight">
                     {isEs
-                      ? 'Procesamiento 100% local en tu navegador sin enviar documentos a servidores externos.'
-                      : '100% local processing in your browser without uploading documents to external servers.'}
+                      ? 'Render local en tu navegador o motores cloud cifrados TLS sin almacenamiento permanente.'
+                      : 'Choose browser RAM processing or encrypted TLS engines with zero file storage.'}
                   </span>
                 </div>
               </div>

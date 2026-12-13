@@ -1164,12 +1164,22 @@ export default function PdfCompressor() {
             </div>
             <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
               <span className="text-emerald-400 font-bold text-xs block mb-1">
-                {isEs ? '✓ Procesamiento Seguro' : '✓ Strict In-Browser Privacy'}
+                {engineMode === 'gemini' || fileAnatomy?.isEncrypted
+                  ? isEs
+                    ? '✓ Transferencia Efímera TLS'
+                    : '✓ Ephemeral TLS Processing'
+                  : isEs
+                    ? '✓ Privacidad Local en RAM'
+                    : '✓ Local In-Browser Privacy'}
               </span>
               <span className="text-zinc-400 text-[11px] leading-tight">
-                {isEs
-                  ? 'Todo se ejecuta en Web Workers en tu memoria RAM. Cero servidores externos.'
-                  : 'Everything executes in Web Workers inside your RAM. Zero server uploads.'}
+                {engineMode === 'gemini' || fileAnatomy?.isEncrypted
+                  ? isEs
+                    ? 'Procesamiento cifrado sin almacenamiento permanente.'
+                    : 'Encrypted processing with zero persistent storage.'
+                  : isEs
+                    ? 'Se ejecuta en Web Workers dentro de tu RAM local.'
+                    : 'Executes in Web Workers inside your local RAM.'}
               </span>
             </div>
           </div>
@@ -1412,9 +1422,7 @@ export default function PdfCompressor() {
             }
             isEs={isEs}
             securityBadgeText={
-              engineMode === 'gemini' || fileAnatomy?.isEncrypted
-                ? 'Cloud Enterprise'
-                : '100% Local'
+              engineMode === 'gemini' || fileAnatomy?.isEncrypted ? 'Cloud TLS' : 'Local (RAM)'
             }
             headerRightActions={
               activeFile ? (

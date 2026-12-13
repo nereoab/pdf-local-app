@@ -482,7 +482,7 @@ export const INDUSTRIES_DATA: Record<string, IndustryPageData> = {
         problem: 'Material non-public information (MNPI) leaks prior to earnings release',
         risk: 'Uploading quarterly earnings drafts or M&A audits to public online tools exposes high-stakes financial data.',
         solution:
-          '100% local RAM execution: sensitive financial ledgers never leave the enterprise workstation perimeter.',
+          'Local RAM execution by default in core PDF tools and Sheets extraction: sensitive financial ledgers stay on your workstation when using local engines.',
       },
       {
         problem: 'Wasted billable hours manually transcribing PDF tables into Excel',
@@ -566,7 +566,7 @@ export const INDUSTRIES_DATA: Record<string, IndustryPageData> = {
     faqs: [
       {
         q: '¿Es seguro procesar nóminas salariales y estados contables en PDFBlack?',
-        a: 'Es 100% seguro. A diferencia de servicios en la nube que almacenan copias temporales en sus servidores, PDFBlack opera exclusivamente dentro del entorno protegido de tu navegador web mediante WebAssembly. Tus balances nunca se envían a ningún servidor externo.',
+        a: 'Sí. Las herramientas de organización, censura, firma, comparación y conversión tabular local operan dentro del sandbox de tu navegador en WebAssembly sin enviar ni almacenar copias en servidores.',
       },
       {
         q: '¿Cómo funciona la extracción de tablas a Excel sin enviar los datos a un servidor?',
@@ -580,7 +580,7 @@ export const INDUSTRIES_DATA: Record<string, IndustryPageData> = {
     faqsEn: [
       {
         q: 'Is it safe to process employee payroll and ledger PDFs on PDFBlack?',
-        a: 'Yes, 100% safe. While conventional online utilities retain copies on remote infrastructure, PDFBlack processes files exclusively within your local browser sandbox via WebAssembly. Your numbers never leave your machine.',
+        a: 'Yes. PDFBlack’s redaction, comparison, signing, and local-engine tabular extraction operate directly inside your browser sandbox via WebAssembly with zero remote storage.',
       },
       {
         q: 'How does client-side PDF to Excel conversion work without cloud processing?',

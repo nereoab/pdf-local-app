@@ -1,6 +1,6 @@
 'use client';
 
-import ConvertirPage from '@/app/convertir/page';
+import ConvertirPage from '@/app/(es)/convertir/page';
 
 export default function EnglishConvertPage() {
   return <ConvertirPage />;

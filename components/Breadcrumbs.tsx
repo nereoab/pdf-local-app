@@ -65,15 +65,28 @@ const ROUTE_MAP: Record<string, { label: string; labelEn: string }> = {
   dpa: { label: 'DPA', labelEn: 'DPA' },
   faq: { label: 'FAQ', labelEn: 'FAQ' },
   contacto: { label: 'Contacto', labelEn: 'Contact' },
+  contact: { label: 'Contacto', labelEn: 'Contact' },
+  'sobre-nosotros': { label: 'Sobre Nosotros', labelEn: 'About Us' },
+  about: { label: 'Sobre Nosotros', labelEn: 'About Us' },
+  trust: { label: 'Centro de Confianza', labelEn: 'Trust Center' },
 };
 
 export default function Breadcrumbs() {
   const pathname = usePathname();
   const { lang } = useLanguage();
-  const isEs = lang === 'es';
+  const isEnRoute = pathname?.startsWith('/en');
+  const isEs = !isEnRoute && lang === 'es';
 
   if (
+    !pathname ||
     pathname === '/' ||
+    pathname === '/en' ||
+    pathname === '/trust' ||
+    pathname === '/en/trust' ||
+    pathname === '/sobre-nosotros' ||
+    pathname === '/en/about' ||
+    pathname.startsWith('/soluciones/') ||
+    pathname.startsWith('/en/solutions/') ||
     pathname === '/organizar/recortar' ||
     pathname === '/editar/foliar' ||
     pathname === '/editar/marca-agua' ||
@@ -83,7 +96,9 @@ export default function Breadcrumbs() {
     return null;
 
   const segments = pathname.split('/').filter(Boolean);
-  const breadcrumbs: BreadcrumbSegment[] = [{ label: 'Inicio', labelEn: 'Home', href: '/' }];
+  const breadcrumbs: BreadcrumbSegment[] = [
+    { label: 'Inicio', labelEn: 'Home', href: isEnRoute ? '/en' : '/' },
+  ];
 
   let currentPath = '';
   for (const segment of segments) {

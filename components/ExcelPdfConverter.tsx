@@ -1887,11 +1887,11 @@ export default function ExcelPdfConverter({
                 <span>
                   {mode === 'excel-to-pdf'
                     ? isEs
-                      ? 'Motor de Conversión Excel a PDF Vectorial v5.0 • 100% Local'
-                      : 'Excel to Vector PDF Conversion Engine v5.0 • 100% Local'
+                      ? 'Motor Excel a PDF v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'Excel to PDF Engine v5.0 • Local RAM & Optional TLS'
                     : isEs
-                      ? 'Motor de Extracción Tabular XLSX v5.0 • 100% Local'
-                      : 'XLSX Tabular Extraction Engine v5.0 • 100% Local'}
+                      ? 'Motor Tabular XLSX v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'XLSX Tabular Engine v5.0 • Local RAM & Optional TLS'}
                 </span>
               </div>
 
@@ -1952,12 +1952,12 @@ export default function ExcelPdfConverter({
                 </div>
                 <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
                   <span className="text-emerald-400 font-bold text-xs block mb-1">
-                    {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
+                    {isEs ? '✓ Control Local o TLS Efímero' : '✓ Local RAM or Ephemeral TLS'}
                   </span>
                   <span className="text-zinc-400 text-[11px] leading-tight">
                     {isEs
-                      ? 'Procesamiento 100% local en tu navegador sin enviar documentos a servidores externos.'
-                      : '100% local processing in your browser without uploading documents to external servers.'}
+                      ? 'Procesa hojas limpias en RAM local o activa motores cloud TLS efímeros sin guardado.'
+                      : 'Process clean spreadsheets in local RAM or choose zero-retention TLS cloud engines.'}
                   </span>
                 </div>
               </div>

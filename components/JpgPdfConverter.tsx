@@ -1504,11 +1504,11 @@ export default function JpgPdfConverter({ defaultMode = 'pdf-to-jpg' }: JpgPdfCo
                 <span>
                   {mode === 'jpg-to-pdf'
                     ? isEs
-                      ? 'Motor de Fusión de Imágenes a PDF v5.0 • 100% Local'
-                      : 'Image to PDF Fusion Engine v5.0 • 100% Local'
+                      ? 'Motor Imágenes a PDF v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'Image to PDF Engine v5.0 • Local RAM & Optional TLS'
                     : isEs
-                      ? 'Motor de Extracción JPG / PNG en Alta Definición v5.0 • 100% Local'
-                      : 'HD JPG / PNG Extraction Engine v5.0 • 100% Local'}
+                      ? 'Motor Extracción JPG / PNG v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'HD JPG / PNG Engine v5.0 • Local RAM & Optional TLS'}
                 </span>
               </div>
 
@@ -1571,12 +1571,12 @@ export default function JpgPdfConverter({ defaultMode = 'pdf-to-jpg' }: JpgPdfCo
                 </div>
                 <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
                   <span className="text-emerald-400 font-bold text-xs block mb-1">
-                    {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
+                    {isEs ? '✓ Control Local o TLS Efímero' : '✓ Local RAM or Ephemeral TLS'}
                   </span>
                   <span className="text-zinc-400 text-[11px] leading-tight">
                     {isEs
-                      ? 'Procesamiento 100% local en tu navegador sin enviar documentos a servidores externos.'
-                      : '100% local processing in your browser without uploading documents to external servers.'}
+                      ? 'Procesamiento local en RAM o modo cloud cifrado por TLS sin almacenamiento permanente.'
+                      : 'Local in-browser RAM execution or ephemeral TLS mode with zero stored copies.'}
                   </span>
                 </div>
               </div>

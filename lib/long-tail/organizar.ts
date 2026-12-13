@@ -81,9 +81,9 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'unir-capitulos-tesis-pdf',
       'foliar-expediente-judicial',
-      'comprimir-pdf-a-200kb',
+      'comprimir-pdf-a-1mb',
+      'quitar-hojas-en-blanco-pdf',
     ],
     esEquivalentSlug: 'unir-pdf-para-licitaciones-y-tramites',
     enEquivalentSlug: 'merge-pdf-for-court-filings-and-bids',
@@ -169,277 +169,12 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'unir-pdf-para-licitaciones-y-tramites',
-      'comprimir-pdf-a-1mb',
-      'rotar-planos-horizontales-pdf',
+      'recortar-margenes-blancos-pdf',
+      'foliar-expediente-judicial',
+      'comprimir-pdf-para-correo-gmail',
     ],
     esEquivalentSlug: 'unir-capitulos-tesis-pdf',
     enEquivalentSlug: 'combine-thesis-chapters-pdf',
-  },
-
-  'unir-pdf-pesados-sin-limite': {
-    slug: 'unir-pdf-pesados-sin-limite',
-    category: 'organizar',
-    toolKey: 'unir',
-    badge: 'Sin Límites de Tamaño ni Archivos',
-    h1: 'Unir PDFs Pesados y Grandes sin Límite de Tamaño — 100% Gratis y Local',
-    subtitle:
-      'Combina archivos PDF de 100MB, 200MB o más de 500MB en un solo documento continuo. Sin esperas de subida, sin colas de procesamiento y sin registros de pago.',
-    metaTitle: 'Unir PDFs Pesados y Grandes sin Límite Online Gratis | PDFBlack',
-    metaDescription:
-      'Une múltiples archivos PDF pesados y grandes sin límite de tamaño ni de archivos. 100% local en tu navegador con tecnología Zero-Copy, sin subir a la nube.',
-    keywords: [
-      'unir pdf online gratis sin limite',
-      'unir pdfs pesados',
-      'unir pdf grandes gratis',
-      'combinar archivos pdf pesados sin limite',
-      'juntar pdf de mas de 100mb',
-      'unir pdf sin limite de tamano',
-    ],
-    parentPath: '/organizar/unir',
-    parentName: 'Unir PDF',
-    specifications: [
-      {
-        feature: 'Límite de tamaño por archivo',
-        value: 'Ilimitado (Sujeto solo a tu RAM)',
-        note: 'Sin topes artificiales de 15MB o 50MB',
-      },
-      {
-        feature: 'Cantidad máxima de archivos',
-        value: 'Sin límite',
-        note: 'Soporta decenas de PDFs simultáneos',
-      },
-      {
-        feature: 'Velocidad de procesamiento',
-        value: 'Instantánea local (Zero-Copy)',
-        note: 'No esperas tiempos de subida a servidores',
-      },
-      {
-        feature: 'Privacidad y Seguridad',
-        value: '100% Memoria RAM local',
-        note: 'Cumple con RGPD e HIPAA estricto',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Carga tus archivos pesados',
-        desc: 'Arrastra tus documentos PDF sin importar cuántos megabytes pesen.',
-      },
-      {
-        step: 2,
-        title: 'Ordena las miniaturas',
-        desc: 'Reordena la secuencia de lectura arrastrando las tarjetas con el ratón.',
-      },
-      {
-        step: 3,
-        title: 'Fusión instantánea y descarga',
-        desc: 'Pulsa Unir Archivos PDF para compilar y guardar el documento en tu disco al instante.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Sin Bloqueos ni Pasarelas de Pago',
-        desc: 'Ninguna ventana emergente te pedirá tarjeta ni suscripción para descargar archivos grandes.',
-      },
-      {
-        title: 'Ahorro de Ancho de Banda',
-        desc: 'Al procesarse dentro de tu navegador, no gastas datos de subida ni esperas servidores lentos.',
-      },
-    ],
-    faqs: [
-      {
-        q: '¿Por qué otras plataformas ponen límites de 15MB o 50MB para unir PDFs?',
-        a: 'Los servicios convencionales procesan en servidores centrales caros que colapsan con archivos pesados. PDFBlack utiliza Web Workers en tu navegador, eliminando la necesidad de servidores y permitiendo unir documentos enormes gratis.',
-      },
-      {
-        q: '¿Qué pasa si mi archivo combinado es demasiado grande para enviarlo por correo?',
-        a: 'Una vez unido tu documento en PDFBlack, puedes reducir su peso en un 70% a 90% con nuestra herramienta hermana Comprimir PDF.',
-      },
-    ],
-    relatedSolutions: [
-      'unir-pdf-para-licitaciones-y-tramites',
-      'unir-capitulos-tesis-pdf',
-      'comprimir-pdf-a-1mb',
-    ],
-    esEquivalentSlug: 'unir-pdf-pesados-sin-limite',
-    enEquivalentSlug: 'merge-large-pdf-files-without-limits',
-  },
-
-  'extraer-paginas-pdf-separadas': {
-    slug: 'extraer-paginas-pdf-separadas',
-    category: 'organizar',
-    toolKey: 'dividir',
-    badge: 'Extracción Específica de Páginas',
-    h1: 'Extraer Páginas de un PDF en Archivos Independientes — Gratis Online',
-    subtitle:
-      'Separa hojas individuales o intervalos específicos de un documento PDF grande para guardar solo las páginas que necesitas enviar o archivar.',
-    metaTitle: 'Extraer Páginas de un PDF Online Gratis y Privado | PDFBlack',
-    metaDescription:
-      'Extrae hojas específicas o páginas sueltas de cualquier archivo PDF. Procesamiento local instantáneo sin subir archivos a internet.',
-    keywords: [
-      'extraer paginas de un pdf',
-      'separar hojas de un pdf',
-      'extraer paginas individuales pdf',
-      'guardar paginas especificas de un pdf',
-      'sacar hojas de pdf',
-    ],
-    parentPath: '/organizar/dividir',
-    parentName: 'Dividir PDF',
-    specifications: [
-      {
-        feature: 'Precisión',
-        value: 'Páginas exactas seleccionadas',
-        note: 'Soporta rangos como 1, 3, 5-8',
-      },
-      {
-        feature: 'Privacidad',
-        value: '100% Local en RAM',
-        note: 'Ningún contenido se comparte con terceros',
-      },
-      {
-        feature: 'Velocidad',
-        value: 'Instantáneo',
-        note: 'Sin colas de subida ni procesamiento en servidor',
-      },
-      {
-        feature: 'Integridad',
-        value: 'Sin recomprimir',
-        note: 'Calidad idéntica al archivo original',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Abre tu PDF',
-        desc: 'Arrastra el documento del cual deseas extraer contenido.',
-      },
-      {
-        step: 2,
-        title: 'Selecciona las páginas deseadas',
-        desc: 'Haz clic en las miniaturas o introduce los números de página.',
-      },
-      {
-        step: 3,
-        title: 'Guarda las páginas extraídas',
-        desc: 'Descarga un nuevo archivo PDF con solo las hojas elegidas.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Ahorro de Espacio y Tiempo',
-        desc: 'Envía únicamente el contrato o certificado relevante en vez de 100 páginas.',
-      },
-      {
-        title: 'Máxima Confidencialidad',
-        desc: 'Evita compartir por error páginas con datos sensibles de otros clientes.',
-      },
-    ],
-    faqs: [
-      {
-        q: '¿Puedo extraer varias páginas no consecutivas en un solo PDF?',
-        a: 'Sí. Puedes seleccionar hojas dispersas (ej: 2, 7 y 14) y unirlas en un nuevo documento único.',
-      },
-      {
-        q: '¿Se pierden las anotaciones o firmas de esas páginas?',
-        a: 'No. Todas las capas visuales, sellos y anotaciones de la página se conservan intactos.',
-      },
-    ],
-    relatedSolutions: [
-      'dividir-pdf-por-capitulos-rangos',
-      'quitar-hojas-en-blanco-pdf',
-      'recortar-margenes-blancos-pdf',
-    ],
-    esEquivalentSlug: 'extraer-paginas-pdf-separadas',
-    enEquivalentSlug: 'extract-specific-pages-from-pdf',
-  },
-
-  'dividir-pdf-por-capitulos-rangos': {
-    slug: 'dividir-pdf-por-capitulos-rangos',
-    category: 'organizar',
-    toolKey: 'dividir',
-    badge: 'Segmentación Estructurada',
-    h1: 'Dividir PDF por Capítulos o Rangos de Páginas — Rápido y Privado',
-    subtitle:
-      'Fracciona libros, balances contables o expedientes voluminosos en múltiples archivos PDF según rangos de páginas definidos con precisión.',
-    metaTitle: 'Dividir PDF por Capítulos o Rangos Online Gratis | PDFBlack',
-    metaDescription:
-      'Fracciona documentos PDF grandes en partes o capítulos independientes. 100% privado en navegador, rápido y sin límites de tamaño.',
-    keywords: [
-      'dividir pdf por capitulos',
-      'fraccionar pdf en partes',
-      'dividir pdf por rangos',
-      'separar pdf grande en varios archivos',
-      'cortar pdf por secciones',
-    ],
-    parentPath: '/organizar/dividir',
-    parentName: 'Dividir PDF',
-    specifications: [
-      {
-        feature: 'Modo de corte',
-        value: 'Por intervalos personalizados',
-        note: 'Crea múltiples archivos en una sola descarga',
-      },
-      {
-        feature: 'Descarga',
-        value: 'Archivos individuales o ZIP',
-        note: 'Descarga cómoda de todas las partes',
-      },
-      {
-        feature: 'Seguridad',
-        value: 'Zero-Knowledge',
-        note: 'Ideal para informes financieros confidenciales',
-      },
-      {
-        feature: 'Soporte',
-        value: 'Archivos de más de 500 páginas',
-        note: 'Manejo eficiente de memoria en navegador',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Importa tu archivo extenso',
-        desc: 'Arrastra el libro, memoria o auditoría completa.',
-      },
-      {
-        step: 2,
-        title: 'Establece los cortes',
-        desc: 'Define los rangos para cada capítulo (ej: 1-15, 16-45, 46-80).',
-      },
-      {
-        step: 3,
-        title: 'Genera las partes',
-        desc: 'Descarga tus documentos segmentados con nombres claros.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Distribución Simplificada',
-        desc: 'Facilita la lectura y asignación de capítulos específicos entre equipos.',
-      },
-      {
-        title: 'Cumplimiento de Límites de Correo',
-        desc: 'Divide archivos pesados para enviarlos fácilmente sin enlaces externos.',
-      },
-    ],
-    faqs: [
-      {
-        q: '¿Puedo nombrar cada archivo resultante individualmente?',
-        a: 'Los archivos se descargan organizados con su correlativo de páginas para fácil identificación.',
-      },
-      {
-        q: '¿Funciona con PDFs escaneados de alta resolución?',
-        a: 'Sí. El motor gestiona el flujo de memoria por trozos para no sobrecargar el navegador.',
-      },
-    ],
-    relatedSolutions: [
-      'extraer-paginas-pdf-separadas',
-      'quitar-hojas-en-blanco-pdf',
-      'unir-pdf-para-licitaciones-y-tramites',
-    ],
-    esEquivalentSlug: 'dividir-pdf-por-capitulos-rangos',
-    enEquivalentSlug: 'split-pdf-by-sections-or-chapters',
   },
 
   'quitar-hojas-en-blanco-pdf': {
@@ -522,100 +257,12 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'invertir-orden-paginas-pdf',
-      'rotar-planos-horizontales-pdf',
+      'unir-pdf-para-licitaciones-y-tramites',
       'recortar-margenes-blancos-pdf',
+      'comprimir-pdf-a-200kb',
     ],
     esEquivalentSlug: 'quitar-hojas-en-blanco-pdf',
     enEquivalentSlug: 'remove-blank-pages-from-pdf',
-  },
-
-  'invertir-orden-paginas-pdf': {
-    slug: 'invertir-orden-paginas-pdf',
-    category: 'organizar',
-    toolKey: 'reordenar',
-    badge: 'Corrección de Escaneo Invertido',
-    h1: 'Invertir el Orden de Páginas en un PDF — De Atrás Hacia Adelante',
-    subtitle:
-      'Soluciona documentos escaneados al revés con alimentadores automáticos (ADF). Invierte la secuencia completa o reordena páginas a tu gusto.',
-    metaTitle: 'Invertir Orden de Páginas en un PDF Online Gratis | PDFBlack',
-    metaDescription:
-      'Invierte la secuencia de páginas de tu PDF escaneado al revés en un solo clic. Gratis, privado y procesado localmente en tu navegador.',
-    keywords: [
-      'invertir orden paginas pdf',
-      'ordenar pdf de atras hacia adelante',
-      'arreglar pdf escaneado al reves',
-      'reordenar paginas pdf online',
-      'cambiar orden de hojas en pdf',
-    ],
-    parentPath: '/organizar/reordenar',
-    parentName: 'Reordenar PDF',
-    specifications: [
-      {
-        feature: 'Acción rápida',
-        value: 'Inversión completa 1-Clic',
-        note: 'Cambia orden [N...1] al instante',
-      },
-      {
-        feature: 'Modo manual',
-        value: 'Drag and Drop de tarjetas',
-        note: 'Intercambia posiciones libremente',
-      },
-      {
-        feature: 'Procesamiento',
-        value: 'Web Workers multi-hilo',
-        note: 'Sin congelamiento de pantalla',
-      },
-      {
-        feature: 'Privacidad',
-        value: '100% en RAM local',
-        note: 'Cumple con RGPD e ISO/IEC 27001',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Arrastra tu PDF invertido',
-        desc: 'Las miniaturas aparecerán ordenadas según el archivo original.',
-      },
-      {
-        step: 2,
-        title: 'Aplica inversión automática',
-        desc: 'Pulsa el botón de invertir orden o arrastra hojas manualmente.',
-      },
-      {
-        step: 3,
-        title: 'Guarda en orden correcto',
-        desc: 'Descarga tu documento con la primera página al inicio.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Solución a Escáneres Invertidos',
-        desc: 'Corrige lotes de hojas que el escáner apiló en orden inverso.',
-      },
-      {
-        title: 'Lectura Natural Inmediata',
-        desc: 'Tus destinatarios leerán el documento sin tener que desplazarse de abajo hacia arriba.',
-      },
-    ],
-    faqs: [
-      {
-        q: '¿Qué pasa con los hipervínculos internos al invertir las páginas?',
-        a: 'Los enlaces a destinos de página se actualizan para apuntar correctamente a la nueva posición.',
-      },
-      {
-        q: '¿Se puede aplicar a archivos de más de 200 páginas?',
-        a: 'Sí. El motor reordena el árbol /Pages del catálogo sin duplicar los flujos de contenido.',
-      },
-    ],
-    relatedSolutions: [
-      'rotar-planos-horizontales-pdf',
-      'quitar-hojas-en-blanco-pdf',
-      'foliar-pdf-de-atras-hacia-adelante',
-    ],
-    esEquivalentSlug: 'invertir-orden-paginas-pdf',
-    enEquivalentSlug: 'reverse-pdf-page-order',
   },
 
   'rotar-planos-horizontales-pdf': {
@@ -698,9 +345,9 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'invertir-orden-paginas-pdf',
       'recortar-margenes-blancos-pdf',
       'unir-pdf-para-licitaciones-y-tramites',
+      'comprimir-pdf-a-1mb',
     ],
     esEquivalentSlug: 'rotar-planos-horizontales-pdf',
     enEquivalentSlug: 'rotate-landscape-blueprints-pdf',
@@ -786,100 +433,12 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
+      'recortar-pdf-para-kindle-y-tablet',
       'rotar-planos-horizontales-pdf',
       'quitar-hojas-en-blanco-pdf',
-      'extraer-paginas-pdf-separadas',
     ],
     esEquivalentSlug: 'recortar-margenes-blancos-pdf',
     enEquivalentSlug: 'crop-white-margins-pdf-for-printing',
-  },
-
-  'recortar-todas-las-paginas-pdf': {
-    slug: 'recortar-todas-las-paginas-pdf',
-    category: 'organizar',
-    toolKey: 'recortar',
-    badge: 'Recorte Masivo en Lote',
-    h1: 'Recortar Todas las Páginas de un PDF a la Vez — Rápido y Sin Límites',
-    subtitle:
-      'Aplica márgenes uniformes o dimensiones CropBox idénticas a cada hoja de tu documento simultáneamente en un solo clic, sin procesar página por página.',
-    metaTitle: 'Recortar Todas las Páginas de un PDF Online Gratis | PDFBlack',
-    metaDescription:
-      'Ajusta y recorta todas las páginas de tu archivo PDF a la vez con medidas milimétricas exactas. 100% privado en tu navegador, gratis y sin límites.',
-    keywords: [
-      'recortar todas las paginas de un pdf',
-      'recortar pdf por lote',
-      'crop all pages in pdf',
-      'ajustar margenes todas las hojas pdf',
-      'recortar paginas pdf a la vez',
-    ],
-    parentPath: '/organizar/recortar',
-    parentName: 'Recortar PDF',
-    specifications: [
-      {
-        feature: 'Alcance',
-        value: 'Global (Todas las hojas)',
-        note: 'Sincronización instantánea de coordenadas',
-      },
-      {
-        feature: 'Motor',
-        value: 'Ajuste paramétrico CropBox ISO',
-        note: 'Sin rasterizar fuentes ni vectores',
-      },
-      {
-        feature: 'Privacidad',
-        value: 'Procesamiento local en RAM',
-        note: 'Cumplimiento estricto RGPD e HIPAA',
-      },
-      {
-        feature: 'Límites',
-        value: 'Sin límite de páginas ni peso',
-        note: 'Ideal para manuales y libros de 500+ páginas',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Carga tu documento completo',
-        desc: 'Arrastra el archivo PDF con múltiples hojas a la mesa de trabajo.',
-      },
-      {
-        step: 2,
-        title: 'Define los márgenes deseados',
-        desc: 'Ajusta el marco en la página de muestra o introduce los milímetros exactos.',
-      },
-      {
-        step: 3,
-        title: 'Selecciona «Todas las Páginas» y descarga',
-        desc: 'El Web Worker aplicará los mismos márgenes a todas las hojas en segundos.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Ahorro Máximo de Tiempo',
-        desc: 'Evita tener que recortar decenas o cientos de páginas individualmente.',
-      },
-      {
-        title: 'Uniformidad Geométrica Total',
-        desc: 'Garantiza que todas las hojas tengan exactamente la misma proporción y tamaño visible.',
-      },
-    ],
-    faqs: [
-      {
-        q: '¿Cómo recortar todas las páginas de un PDF al mismo tiempo gratis?',
-        a: 'Sube tu archivo a PDFBlack, ajusta los márgenes deseados en la vista previa y asegúrate de mantener el selector de alcance en «Todas». Pulsa Recortar y se procesará el documento completo en tu navegador.',
-      },
-      {
-        q: '¿Se desalinean las páginas si tienen diferente tamaño o rotación?',
-        a: 'No. El algoritmo calcula los porcentajes relativos o los milímetros exactos respetando la caja de delimitación MediaBox de cada hoja particular.',
-      },
-    ],
-    relatedSolutions: [
-      'recortar-margenes-blancos-pdf',
-      'recortar-pdf-para-kindle-y-tablet',
-      'quitar-hojas-en-blanco-pdf',
-    ],
-    esEquivalentSlug: 'recortar-todas-las-paginas-pdf',
-    enEquivalentSlug: 'crop-all-pages-in-pdf-online',
   },
 
   'recortar-pdf-para-kindle-y-tablet': {
@@ -1009,8 +568,8 @@ export const ORGANIZAR_SOLUTIONS_ES: Record<string, LongTailSolution> = {
     ],
     relatedSolutions: [
       'recortar-margenes-blancos-pdf',
-      'recortar-todas-las-paginas-pdf',
-      'quitar-hojas-en-blanco-pdf',
+      'comprimir-pdf-a-1mb',
+      'extraer-texto-plano-de-pdf-sin-formato',
     ],
     esEquivalentSlug: 'recortar-pdf-para-kindle-y-tablet',
     enEquivalentSlug: 'crop-pdf-for-kindle-and-tablet',
@@ -1098,9 +657,9 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'combine-thesis-chapters-pdf',
       'bates-numbering-legal-pdf',
-      'compress-pdf-to-200kb',
+      'compress-pdf-to-1mb',
+      'remove-blank-pages-from-pdf',
     ],
     esEquivalentSlug: 'unir-pdf-para-licitaciones-y-tramites',
     enEquivalentSlug: 'merge-pdf-for-court-filings-and-bids',
@@ -1186,277 +745,12 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'merge-pdf-for-court-filings-and-bids',
-      'compress-pdf-to-1mb',
-      'rotate-landscape-blueprints-pdf',
+      'crop-white-margins-pdf-for-printing',
+      'bates-numbering-legal-pdf',
+      'compress-pdf-for-email-attachment',
     ],
     esEquivalentSlug: 'unir-capitulos-tesis-pdf',
     enEquivalentSlug: 'combine-thesis-chapters-pdf',
-  },
-
-  'merge-large-pdf-files-without-limits': {
-    slug: 'merge-large-pdf-files-without-limits',
-    category: 'organizar',
-    toolKey: 'unir',
-    badge: 'No File Size Limits',
-    h1: 'Merge Large PDF Files Without Size Limits — Free & 100% In-Browser',
-    subtitle:
-      'Combine 100MB, 200MB, or 500MB+ documents into one orderly PDF. No upload wait times, zero queue delays, and no paid subscriptions.',
-    metaTitle: 'Merge Large PDF Files Without Limits Online Free | PDFBlack',
-    metaDescription:
-      'Combine massive and multi-gigabyte PDF files with no size limits or account requirements. 100% private in-browser local zero-copy engine.',
-    keywords: [
-      'merge large pdf files without limits',
-      'merge heavy pdf files online',
-      'combine large pdf files free',
-      'join large pdf without signup',
-      'merge pdf over 100mb',
-      'unlimited pdf merger online',
-    ],
-    parentPath: '/en/merge-pdf',
-    parentName: 'Merge PDF',
-    specifications: [
-      {
-        feature: 'Per-File Size Limit',
-        value: 'Unlimited (Constrained only by device RAM)',
-        note: 'No artificial 15MB or 50MB caps',
-      },
-      {
-        feature: 'Maximum File Count',
-        value: 'Unlimited',
-        note: 'Easily batches dozens of separate files',
-      },
-      {
-        feature: 'Processing Speed',
-        value: 'Instant Local (Zero-Copy)',
-        note: 'Zero network upload or download latency',
-      },
-      {
-        feature: 'Privacy & Security',
-        value: '100% Client-Side RAM',
-        note: 'Strict GDPR & HIPAA compliance',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Add your large PDF files',
-        desc: 'Drag and drop your multi-megabyte documents into the workspace.',
-      },
-      {
-        step: 2,
-        title: 'Organize page sequence',
-        desc: 'Reorder documents visually by dragging file cards into reading order.',
-      },
-      {
-        step: 3,
-        title: 'Instant fusion & save',
-        desc: 'Click Merge PDF Files to compile and save your unified document locally in seconds.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'No Paywalls or Credit Cards',
-        desc: 'Never get interrupted by subscription prompts when handling heavy documents.',
-      },
-      {
-        title: 'Bandwidth Conservation',
-        desc: 'Because execution occurs within your browser, you save gigabytes of mobile data.',
-      },
-    ],
-    faqs: [
-      {
-        q: 'Why do other online platforms cap PDF merging at 15MB to 50MB?',
-        a: 'Traditional services rely on costly cloud servers that crash with heavy files. PDFBlack processes files directly in your browser memory via Web Workers, eliminating server bottlenecks.',
-      },
-      {
-        q: 'What if my merged PDF is too large to email?',
-        a: 'After merging, you can instantly reduce file size by 70% to 90% using our companion Compress PDF tool.',
-      },
-    ],
-    relatedSolutions: [
-      'merge-pdf-for-court-filings-and-bids',
-      'combine-thesis-chapters-pdf',
-      'compress-pdf-to-1mb',
-    ],
-    esEquivalentSlug: 'unir-pdf-pesados-sin-limite',
-    enEquivalentSlug: 'merge-large-pdf-files-without-limits',
-  },
-
-  'extract-specific-pages-from-pdf': {
-    slug: 'extract-specific-pages-from-pdf',
-    category: 'organizar',
-    toolKey: 'dividir',
-    badge: 'Precision Page Extraction',
-    h1: 'Extract Specific Pages from PDF into New Files — Free & Secure',
-    subtitle:
-      'Isolate single sheets or selected page ranges from large documents to save and share only the exact pages your recipient needs.',
-    metaTitle: 'Extract Pages from PDF Online Free & Private | PDFBlack',
-    metaDescription:
-      'Extract specific pages or separate single sheets from any PDF file. Instant in-browser processing with zero cloud data uploads.',
-    keywords: [
-      'extract specific pages from pdf',
-      'separate pages from pdf online',
-      'extract single page from pdf free',
-      'save selected pages of pdf',
-      'pull pages out of pdf',
-    ],
-    parentPath: '/en/split-pdf',
-    parentName: 'Split PDF',
-    specifications: [
-      {
-        feature: 'Precision',
-        value: 'Targeted page selection',
-        note: 'Supports custom ranges such as 1, 3, 5-8',
-      },
-      {
-        feature: 'Privacy',
-        value: '100% Client-side RAM',
-        note: 'No data is uploaded or shared with third parties',
-      },
-      {
-        feature: 'Speed',
-        value: 'Instant processing',
-        note: 'No server upload bottlenecks or waiting queues',
-      },
-      {
-        feature: 'Quality',
-        value: 'Native lossless export',
-        note: 'Output quality is identical to the source document',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Open your PDF document',
-        desc: 'Drag and drop the file from which you wish to extract content.',
-      },
-      {
-        step: 2,
-        title: 'Select targeted pages',
-        desc: 'Click individual thumbnails or type specific page intervals.',
-      },
-      {
-        step: 3,
-        title: 'Save extracted pages',
-        desc: 'Download a clean, focused PDF containing only chosen sheets.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Save Bandwidth and Time',
-        desc: 'Email only the relevant 2-page certificate instead of a 200-page dossier.',
-      },
-      {
-        title: 'Prevent Accidental Data Leaks',
-        desc: 'Never risk sharing extraneous pages that contain other clients’ private info.',
-      },
-    ],
-    faqs: [
-      {
-        q: 'Can I extract non-consecutive pages into a single PDF?',
-        a: 'Yes. Select scattered pages (e.g. 2, 7, and 14) and merge them into one output document.',
-      },
-      {
-        q: 'Are annotations or stamps on extracted pages maintained?',
-        a: 'Yes. All graphic layers, annotations, and signatures on selected pages remain intact.',
-      },
-    ],
-    relatedSolutions: [
-      'split-pdf-by-sections-or-chapters',
-      'remove-blank-pages-from-pdf',
-      'crop-white-margins-pdf-for-printing',
-    ],
-    esEquivalentSlug: 'extraer-paginas-pdf-separadas',
-    enEquivalentSlug: 'extract-specific-pages-from-pdf',
-  },
-
-  'split-pdf-by-sections-or-chapters': {
-    slug: 'split-pdf-by-sections-or-chapters',
-    category: 'organizar',
-    toolKey: 'dividir',
-    badge: 'Structured Segmentation',
-    h1: 'Split PDF by Chapters or Custom Page Ranges — Fast & Private',
-    subtitle:
-      'Divide extensive books, financial audits, or legal records into separate manageable PDF documents according to exact page intervals.',
-    metaTitle: 'Split PDF by Chapters or Page Ranges Online Free | PDFBlack',
-    metaDescription:
-      'Break large PDF files into distinct chapters or smaller sections. 100% private in-browser execution with no file size limitations.',
-    keywords: [
-      'split pdf by chapters',
-      'divide pdf into parts',
-      'split pdf by page ranges',
-      'break up large pdf file',
-      'cut pdf by sections',
-    ],
-    parentPath: '/en/split-pdf',
-    parentName: 'Split PDF',
-    specifications: [
-      {
-        feature: 'Splitting Method',
-        value: 'Custom page ranges',
-        note: 'Create multiple files in a single download batch',
-      },
-      {
-        feature: 'Delivery',
-        value: 'Individual files or ZIP archive',
-        note: 'Convenient packaging for multiple sections',
-      },
-      {
-        feature: 'Security',
-        value: 'Zero-Knowledge local engine',
-        note: 'Safe for confidential business filings',
-      },
-      {
-        feature: 'Scalability',
-        value: 'Dossiers with 500+ pages',
-        note: 'Optimized memory streaming in browser',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Import your large PDF',
-        desc: 'Drop the complete report, handbook, or audit dossier.',
-      },
-      {
-        step: 2,
-        title: 'Define section boundaries',
-        desc: 'Specify page ranges for each chapter (e.g., 1-15, 16-45, 46-80).',
-      },
-      {
-        step: 3,
-        title: 'Download your split parts',
-        desc: 'Obtain neatly segmented files with clear sequential names.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Streamlined Distribution',
-        desc: 'Easily assign specific chapters to colleagues without sending overwhelming files.',
-      },
-      {
-        title: 'Email Attachment Compatibility',
-        desc: 'Divide files that exceed standard 20 MB or 25 MB email limits.',
-      },
-    ],
-    faqs: [
-      {
-        q: 'Can I name each resulting file independently?',
-        a: 'Files are packaged with sequential chapter tags for immediate recognition.',
-      },
-      {
-        q: 'Does this handle high-resolution scanned PDFs smoothly?',
-        a: 'Yes. Web Workers manage memory in isolated chunks to prevent browser crashes.',
-      },
-    ],
-    relatedSolutions: [
-      'extract-specific-pages-from-pdf',
-      'remove-blank-pages-from-pdf',
-      'merge-pdf-for-court-filings-and-bids',
-    ],
-    esEquivalentSlug: 'dividir-pdf-por-capitulos-rangos',
-    enEquivalentSlug: 'split-pdf-by-sections-or-chapters',
   },
 
   'remove-blank-pages-from-pdf': {
@@ -1539,100 +833,12 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'reverse-pdf-page-order',
-      'rotate-landscape-blueprints-pdf',
+      'merge-pdf-for-court-filings-and-bids',
       'crop-white-margins-pdf-for-printing',
+      'compress-pdf-to-200kb',
     ],
     esEquivalentSlug: 'quitar-hojas-en-blanco-pdf',
     enEquivalentSlug: 'remove-blank-pages-from-pdf',
-  },
-
-  'reverse-pdf-page-order': {
-    slug: 'reverse-pdf-page-order',
-    category: 'organizar',
-    toolKey: 'reordenar',
-    badge: 'Scanned Feeder Inversion Fix',
-    h1: 'Reverse PDF Page Order Online — Fix Inverted Scanned Documents',
-    subtitle:
-      'Instantly repair documents scanned upside down or backward by automatic sheet feeders (ADF). Reverse the entire page sequence in one click.',
-    metaTitle: 'Reverse PDF Page Order Online Free | PDFBlack',
-    metaDescription:
-      'Reverse the sequence of pages in your backward scanned PDF file in one click. Free, private, and executed locally in your browser.',
-    keywords: [
-      'reverse pdf page order',
-      'invert pages in pdf',
-      'fix backward scanned pdf',
-      'reorder pdf pages backwards',
-      'reverse page sequence pdf online',
-    ],
-    parentPath: '/en/reorder-pdf-pages',
-    parentName: 'Reorder PDF Pages',
-    specifications: [
-      {
-        feature: 'Quick Action',
-        value: '1-Click full sequence inversion',
-        note: 'Reverses [N...1] order instantly',
-      },
-      {
-        feature: 'Manual Mode',
-        value: 'Interactive drag-and-drop',
-        note: 'Rearrange individual cards freely',
-      },
-      {
-        feature: 'Engine',
-        value: 'Multi-threaded Web Workers',
-        note: 'Zero screen freezing on large files',
-      },
-      {
-        feature: 'Compliance',
-        value: '100% Client-side RAM',
-        note: 'GDPR and ISO/IEC 27001 compliant',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Drop your backward PDF',
-        desc: 'Thumbnails load immediately reflecting original sequence.',
-      },
-      {
-        step: 2,
-        title: 'Invert page order',
-        desc: 'Click «Reverse Order» or manually drag cards into place.',
-      },
-      {
-        step: 3,
-        title: 'Download in proper order',
-        desc: 'Save your document with page 1 comfortably positioned first.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'One-Click Feeder Correction',
-        desc: 'Fixes document stacks that reverse tray scanners assembled upside down.',
-      },
-      {
-        title: 'Natural Reading Flow',
-        desc: 'Recipients can read from beginning to end without scrolling backward.',
-      },
-    ],
-    faqs: [
-      {
-        q: 'What happens to internal document hyperlinks when reversing pages?',
-        a: 'Page destination anchors are updated to reflect the new positions.',
-      },
-      {
-        q: 'Does it support files with more than 200 pages?',
-        a: 'Yes. The engine rewrites the /Pages tree without duplicating heavy content streams.',
-      },
-    ],
-    relatedSolutions: [
-      'rotate-landscape-blueprints-pdf',
-      'remove-blank-pages-from-pdf',
-      'reverse-bates-numbering-pdf',
-    ],
-    esEquivalentSlug: 'invertir-orden-paginas-pdf',
-    enEquivalentSlug: 'reverse-pdf-page-order',
   },
 
   'rotate-landscape-blueprints-pdf': {
@@ -1715,9 +921,9 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
-      'reverse-pdf-page-order',
       'crop-white-margins-pdf-for-printing',
       'merge-pdf-for-court-filings-and-bids',
+      'compress-pdf-to-1mb',
     ],
     esEquivalentSlug: 'rotar-planos-horizontales-pdf',
     enEquivalentSlug: 'rotate-landscape-blueprints-pdf',
@@ -1803,100 +1009,12 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
       },
     ],
     relatedSolutions: [
+      'crop-pdf-for-kindle-and-tablet',
       'rotate-landscape-blueprints-pdf',
       'remove-blank-pages-from-pdf',
-      'extract-specific-pages-from-pdf',
     ],
     esEquivalentSlug: 'recortar-margenes-blancos-pdf',
     enEquivalentSlug: 'crop-white-margins-pdf-for-printing',
-  },
-
-  'crop-all-pages-in-pdf-online': {
-    slug: 'crop-all-pages-in-pdf-online',
-    category: 'organizar',
-    toolKey: 'recortar',
-    badge: 'Batch Multi-Page Cropping',
-    h1: 'Crop All Pages in a PDF at Once Online — Free & Fast',
-    subtitle:
-      'Apply identical CropBox margins to every page of your document simultaneously in a single click without tedious page-by-page editing.',
-    metaTitle: 'Crop All Pages in PDF Online Free | PDFBlack',
-    metaDescription:
-      'Trim and crop all pages in your PDF file simultaneously with millimeter precision. 100% private in your browser, free with zero size limits.',
-    keywords: [
-      'crop all pages in pdf',
-      'batch crop pdf online',
-      'crop all pdf pages at once',
-      'trim margins all pdf pages',
-      'crop multipage pdf free',
-    ],
-    parentPath: '/en/crop-pdf',
-    parentName: 'Crop PDF',
-    specifications: [
-      {
-        feature: 'Scope',
-        value: 'Global (All Pages)',
-        note: 'Instant coordinate synchronization across all sheets',
-      },
-      {
-        feature: 'Engine',
-        value: 'ISO CropBox parametric offsets',
-        note: 'Zero font rasterization or image quality loss',
-      },
-      {
-        feature: 'Privacy',
-        value: 'In-browser RAM execution',
-        note: 'Strict GDPR & HIPAA zero-server compliance',
-      },
-      {
-        feature: 'Limits',
-        value: 'No file size or page caps',
-        note: 'Perfect for large 500+ page manuals and catalogues',
-      },
-    ],
-    steps: [
-      {
-        step: 1,
-        title: 'Upload your multi-page PDF',
-        desc: 'Drag your PDF file into the secure client-side work zone.',
-      },
-      {
-        step: 2,
-        title: 'Frame your desired margins',
-        desc: 'Adjust boundary handles on sample page or enter precise mm offsets.',
-      },
-      {
-        step: 3,
-        title: 'Select "All Pages" & download',
-        desc: 'The Web Worker applies uniform margins across the entire document in seconds.',
-      },
-    ],
-    benefits: [
-      {
-        title: 'Massive Time Savings',
-        desc: 'Eliminates the need to crop dozens or hundreds of sheets manually.',
-      },
-      {
-        title: 'Flawless Geometric Consistency',
-        desc: 'Ensures every page displays uniform visual margins across desktop and mobile readers.',
-      },
-    ],
-    faqs: [
-      {
-        q: 'How can I crop all pages in a PDF at the same time for free?',
-        a: 'Upload your document to PDFBlack, adjust your preferred margins on the canvas preview, keep the scope selector set to "All", and click Crop. The Web Worker processes the entire file locally in your RAM.',
-      },
-      {
-        q: 'Will pages get misaligned if they have different orientations?',
-        a: 'No. The algorithm calculates proportional boundary coordinates relative to each individual page MediaBox dictionary.',
-      },
-    ],
-    relatedSolutions: [
-      'crop-white-margins-pdf-for-printing',
-      'crop-pdf-for-kindle-and-tablet',
-      'remove-blank-pages-from-pdf',
-    ],
-    esEquivalentSlug: 'recortar-todas-las-paginas-pdf',
-    enEquivalentSlug: 'crop-all-pages-in-pdf-online',
   },
 
   'crop-pdf-for-kindle-and-tablet': {
@@ -2026,8 +1144,8 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
     ],
     relatedSolutions: [
       'crop-white-margins-pdf-for-printing',
-      'crop-all-pages-in-pdf-online',
-      'remove-blank-pages-from-pdf',
+      'compress-pdf-to-1mb',
+      'extract-plain-text-from-pdf-without-format',
     ],
     esEquivalentSlug: 'recortar-pdf-para-kindle-y-tablet',
     enEquivalentSlug: 'crop-pdf-for-kindle-and-tablet',
@@ -2037,13 +1155,8 @@ export const ORGANIZAR_SOLUTIONS_EN: Record<string, LongTailSolution> = {
 export const ORGANIZAR_PAIRS: Record<string, string> = {
   'unir-pdf-para-licitaciones-y-tramites': 'merge-pdf-for-court-filings-and-bids',
   'unir-capitulos-tesis-pdf': 'combine-thesis-chapters-pdf',
-  'unir-pdf-pesados-sin-limite': 'merge-large-pdf-files-without-limits',
-  'extraer-paginas-pdf-separadas': 'extract-specific-pages-from-pdf',
-  'dividir-pdf-por-capitulos-rangos': 'split-pdf-by-sections-or-chapters',
   'quitar-hojas-en-blanco-pdf': 'remove-blank-pages-from-pdf',
-  'invertir-orden-paginas-pdf': 'reverse-pdf-page-order',
   'rotar-planos-horizontales-pdf': 'rotate-landscape-blueprints-pdf',
   'recortar-margenes-blancos-pdf': 'crop-white-margins-pdf-for-printing',
-  'recortar-todas-las-paginas-pdf': 'crop-all-pages-in-pdf-online',
   'recortar-pdf-para-kindle-y-tablet': 'crop-pdf-for-kindle-and-tablet',
 };

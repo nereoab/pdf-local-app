@@ -87,13 +87,6 @@ Declara la herramienta como una aplicación web nativa gratuita:
     "@type": "Offer",
     "price": "0",
     "priceCurrency": "USD"
-  },
-  "aggregateRating": {
-    "@type": "AggregateRating",
-    "ratingValue": "4.9",
-    "reviewCount": "2150",
-    "bestRating": "5",
-    "worstRating": "1"
   }
 }
 ```

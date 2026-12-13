@@ -1,14 +1,25 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import RootDocumentShell from '@/components/RootDocumentShell';
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://pdf-black.com';
+const SITE_NAME = 'PDFBlack';
+
+export const viewport: Viewport = {
+  themeColor: '#09090b',
+  colorScheme: 'dark light',
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+};
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'Free Online PDF Tools and Converter',
-    template: '%s | PDFBlack',
+    template: `%s | ${SITE_NAME}`,
   },
   description:
-    '100% free and private in-browser PDF tools. Edit text, compress, merge, split, sign, OCR, and convert PDF to Word or Excel without uploading files.',
+    'Free, private, local-first in-browser PDF tools. Edit text, compress, merge, split, sign, run OCR, and convert PDF documents without sign-up.',
   keywords: [
     'free pdf tools',
     'online pdf editor',
@@ -19,24 +30,19 @@ export const metadata: Metadata = {
     'sign pdf free',
     'ocr pdf',
     'private pdf tools',
-    'pdf utilities in browser',
+    'browser webassembly pdf',
   ],
-  authors: [{ name: 'PDFBlack Team' }],
-  metadataBase: new URL(SITE_URL),
-  alternates: {
-    canonical: `${SITE_URL}/en`,
-    languages: {
-      es: `${SITE_URL}/es`,
-      en: `${SITE_URL}/en`,
-      'x-default': `${SITE_URL}/en`,
-    },
-  },
+  authors: [{ name: 'Nereo A.B.', url: `${SITE_URL}/en/about` }],
+  generator: 'Next.js',
+  applicationName: SITE_NAME,
+  creator: SITE_NAME,
+  publisher: SITE_NAME,
   openGraph: {
     title: 'PDFBlack — Free Online PDF Tools | Edit, Convert, Compress & Merge',
     description:
-      'All-in-one private browser PDF tools. Compress, merge, split, convert, and sign PDF files with zero file uploads.',
+      'Private local-first browser PDF suite. Compress, merge, split, edit, OCR, and convert PDF files with no registration or paywalls.',
     url: `${SITE_URL}/en`,
-    siteName: 'PDFBlack',
+    siteName: SITE_NAME,
     locale: 'en_US',
     type: 'website',
     images: [
@@ -52,8 +58,19 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: 'PDFBlack — Free Online PDF Tools',
     description:
-      'Edit, convert, compress, and organize PDF documents 100% privately in your browser.',
+      'Edit, convert, compress, and organize PDF documents privately in your browser with zero paywalls.',
+    creator: '@pdfblack',
     images: [`${SITE_URL}/og-image.png`],
+  },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/icon.png', type: 'image/png', sizes: '48x48' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/icon-512.png', type: 'image/png', sizes: '512x512' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-touch-icon.png',
   },
   robots: {
     index: true,
@@ -66,8 +83,18 @@ export const metadata: Metadata = {
       'max-snippet': -1,
     },
   },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: SITE_NAME,
+  },
+  formatDetection: {
+    telephone: false,
+    email: false,
+    address: false,
+  },
 };
 
 export default function EnglishRootLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <RootDocumentShell locale="en">{children}</RootDocumentShell>;
 }

@@ -12,7 +12,7 @@ const translations = {
     hero: {
       title: 'Todas las herramientas PDF en tu navegador',
       subtitle:
-        'Modifica, une y divide tus documentos PDF de forma 100% local. Sin subir archivos a internet, garantizando tu privacidad absoluta.',
+        'Edita, une, divide y optimiza documentos PDF directamente en tu navegador con arquitectura local-first y cero registro.',
     },
     tools: {
       organize: {
@@ -118,8 +118,8 @@ const translations = {
       },
     },
     footer: {
-      title: 'Procesamiento 100% Local y Seguro',
-      desc: 'Tus documentos se procesan directamente en la memoria de tu navegador. Ningún archivo es subido a servidores externos.',
+      title: 'Arquitectura Local-First y Privacidad Auditable',
+      desc: 'Las herramientas de edición, organización, firma y cifrado se ejecutan 100% en tu navegador; los conversores Office ofrecen modo local y TLS efímero opcional.',
     },
     soon: 'Pronto',
   },
@@ -128,7 +128,7 @@ const translations = {
     hero: {
       title: 'All PDF tools in your browser',
       subtitle:
-        'Modify, merge, and split your PDF documents 100% locally. No internet uploads, guaranteeing absolute privacy.',
+        'Edit, merge, split, and optimize PDF documents directly in your browser with local-first privacy and zero registration.',
     },
     tools: {
       organize: {
@@ -231,8 +231,8 @@ const translations = {
       },
     },
     footer: {
-      title: '100% Local and Secure Processing',
-      desc: "Your documents are processed directly in your browser's memory. No files are uploaded to external servers.",
+      title: 'Local-First & Auditable Privacy Architecture',
+      desc: 'Editing, organization, signing, and encryption run 100% inside browser RAM; hybrid converters offer local execution or ephemeral zero-retention TLS.',
     },
     soon: 'Soon',
   },

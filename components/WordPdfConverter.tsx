@@ -1339,11 +1339,11 @@ export default function WordPdfConverter({ defaultMode = 'word-to-pdf' }: WordPd
                 <span>
                   {mode === 'word-to-pdf'
                     ? isEs
-                      ? 'Motor de Conversión Word a PDF Vectorial v5.0 • 100% Local'
-                      : 'Word to Vector PDF Conversion Engine v5.0 • 100% Local'
+                      ? 'Motor Word a PDF v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'Word to PDF Engine v5.0 • Local RAM & Optional TLS'
                     : isEs
-                      ? 'Motor de Reconstrucción OpenXML Word v5.0 • 100% Local'
-                      : 'OpenXML Word Reconstruction Engine v5.0 • 100% Local'}
+                      ? 'Motor OpenXML Word v5.0 • Modo Local RAM y TLS Opcional'
+                      : 'OpenXML Word Engine v5.0 • Local RAM & Optional TLS'}
                 </span>
               </div>
 
@@ -1404,12 +1404,12 @@ export default function WordPdfConverter({ defaultMode = 'word-to-pdf' }: WordPd
                 </div>
                 <div className="bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
                   <span className="text-emerald-400 font-bold text-xs block mb-1">
-                    {isEs ? '✓ Privacidad Estricta en RAM' : '✓ Strict In-RAM Privacy'}
+                    {isEs ? '✓ Control Local o TLS Efímero' : '✓ Local RAM or Ephemeral TLS'}
                   </span>
                   <span className="text-zinc-400 text-[11px] leading-tight">
                     {isEs
-                      ? 'Procesamiento 100% local en tu navegador sin enviar documentos a servidores externos.'
-                      : '100% local processing in your browser without uploading documents to external servers.'}
+                      ? 'Motor local en RAM o motores cloud cifrados por TLS sin almacenamiento permanente.'
+                      : 'Choose in-browser RAM execution or ephemeral TLS engines with zero file storage.'}
                   </span>
                 </div>
               </div>

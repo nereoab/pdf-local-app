@@ -47,7 +47,7 @@ export const TOOLS_METADATA_REGISTRY: Record<string, Record<string, ToolSeoInfo>
       titleEs: 'Convertir Word a PDF Gratis Online — DOCX a PDF | PDFBlack',
       titleEn: 'Convert Word to PDF Free Online — DOCX to PDF | PDFBlack',
       descEs:
-        'Convierte documentos de Word (.doc y .docx) a PDF con fidelidad vectorial impecable. 100% gratis, sin registro y sin subir tus archivos a servidores.',
+        'Convierte documentos de Word (.doc y .docx) a PDF con fidelidad vectorial impecable. 100% gratis, sin registro y con modo local en navegador o TLS efímero.',
       descEn:
         'Convert Word documents (.doc and .docx) into pristine PDF files with exact formatting. 100% free, no signup, and processed privately.',
       keywordsEs: [
@@ -846,9 +846,9 @@ export const CATEGORY_HUBS_METADATA: Record<string, CategoryHubInfo> = {
     titleEs: 'Optimizar PDF Gratis — Comprimir y Proteger | PDFBlack',
     titleEn: 'Optimize PDF Files Free — Compress & Protect | PDFBlack',
     descEs:
-      'Suite para optimizar PDF gratis: reduce tamaño, desbloquea permisos, protege con contraseña AES-256 y repara daños. 100% local con privacidad total.',
+      'Suite para optimizar PDF gratis: reduce tamaño, desbloquea permisos, protege con contraseña AES-256 y repara daños. Arquitectura local-first con control total.',
     descEn:
-      'Compress, protect, unlock, redact, and repair PDF files locally in your browser with zero file uploads and complete privacy.',
+      'Compress, protect, unlock, redact, and repair PDF files with local-first in-browser processing and optional encrypted cloud modes.',
     keywordsEs: [
       'optimizar pdf gratis',
       'comprimir pdf',
@@ -1127,7 +1127,7 @@ export function buildBreadcrumbStructuredData(
   );
 
   const catName = categoryNames[category]?.[lang] || category;
-  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
+  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
   const catUrl = isEs
     ? `${SITE_URL}/${matchingTool?.category || category}`
     : `${SITE_URL}/en/${matchingTool?.categoryEn || category}`;
@@ -1449,7 +1449,7 @@ export function buildDefinedTermSetSchema(terms: GlossaryTerm[], lang: 'es' | 'e
  */
 export function buildGlossaryBreadcrumbSchema(term: GlossaryTerm, lang: 'es' | 'en' = 'es') {
   const isEs = lang === 'es';
-  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
+  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
   const glossaryUrl = isEs ? `${SITE_URL}/glosario` : `${SITE_URL}/en/glossary`;
   const termUrl = isEs
     ? `${SITE_URL}/glosario/${term.slug}`
@@ -1560,8 +1560,8 @@ export function buildIndustryHubMetadata(lang: 'es' | 'en' = 'es'): Metadata {
   const absoluteTitle = formatMetaTitle(rawTitle, SITE_NAME);
 
   const description = isEs
-    ? 'Descubre cómo despachos de abogados, hospitales, firmas de auditoría y administraciones públicas procesan documentos PDF con 100% privacidad local sin subir archivos a la nube.'
-    : 'Discover how law firms, hospitals, accounting firms, and government agencies process sensitive PDF documents with 100% client-side zero-knowledge privacy.';
+    ? 'Descubre cómo despachos de abogados, hospitales, firmas de auditoría y administraciones públicas procesan documentos PDF con arquitectura local-first en navegador y privacidad verificable.'
+    : 'Discover how law firms, hospitals, accounting firms, and government agencies process sensitive PDF documents with local-first browser privacy.';
   const safeDescription = formatMetaDescription(description);
   const canonicalUrl = isEs ? `${SITE_URL}/industrias` : `${SITE_URL}/en/industries`;
   const esUrl = `${SITE_URL}/industrias`;
@@ -1754,7 +1754,7 @@ export function buildIndustryBreadcrumbSchema(
   lang: 'es' | 'en' = 'es',
 ) {
   const isEs = lang === 'es';
-  const homeUrl = isEs ? `${SITE_URL}/es` : `${SITE_URL}/en`;
+  const homeUrl = isEs ? SITE_URL : `${SITE_URL}/en`;
   const hubUrl = isEs ? `${SITE_URL}/industrias` : `${SITE_URL}/en/industries`;
   const pageUrl = isEs
     ? `${SITE_URL}/industrias/${industry.slug}`

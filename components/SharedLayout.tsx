@@ -34,7 +34,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
   const router = useRouter();
   const isEnRoute = pathname?.startsWith('/en');
   const isEs = !isEnRoute && lang === 'es';
-  const isHome = pathname === '/' || pathname === '/en' || pathname === '/es';
+  const isHome = pathname === '/' || pathname === '/en';
   const getNavUrl = (path: string) => {
     if (isEnRoute || lang === 'en') return getEnglishUrlForSpanish(path);
     return path;
@@ -109,7 +109,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (pathname === '/' || pathname === '/en' || pathname === '/es') {
+    if (pathname === '/' || pathname === '/en') {
       e.preventDefault();
       window.location.reload();
     }
@@ -128,7 +128,7 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 relative z-10">
             {/* LOGO TECHNICAL - AS DE ESPADAS */}
             <Link
-              href={isEnRoute ? '/en' : '/es'}
+              href={isEnRoute ? '/en' : '/'}
               onClick={handleLogoClick}
               className="flex-shrink-0"
               aria-label={isEs ? 'PDFBlack — Ir al inicio' : 'PDFBlack — Go to homepage'}
@@ -759,14 +759,17 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
               </span>
             </Link>
 
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300 text-[11px]">
-              <ShieldCheck className="w-3.5 h-3.5 text-white" aria-hidden="true" />
+            <Link
+              href={isEnRoute ? '/en/trust' : '/trust'}
+              className="flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 hover:border-emerald-700 text-zinc-300 hover:text-white text-[11px] transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
               <span>
                 {isEs
-                  ? 'MOTOR: PROCESAMIENTO 100% LOCAL EN NAVEGADOR'
-                  : 'ENGINE: 100% LOCAL BROWSER PROCESSING'}
+                  ? 'MOTOR WASM LOCAL AUDITABLE (SHA-384)'
+                  : 'AUDITABLE LOCAL WASM ENGINE (SHA-384)'}
               </span>
-            </div>
+            </Link>
 
             <nav
               className="flex flex-wrap items-center gap-4 sm:gap-5 text-zinc-400"
@@ -825,6 +828,18 @@ export default function SharedLayout({ children }: { children: React.ReactNode }
                 className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
               >
                 Alt. Smallpdf
+              </Link>
+              <Link
+                href={isEnRoute ? '/en/about' : '/sobre-nosotros'}
+                className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
+              >
+                {isEs ? 'Sobre Nosotros' : 'About & Methodology'}
+              </Link>
+              <Link
+                href={isEnRoute ? '/en/trust' : '/trust'}
+                className="hover:text-emerald-400 text-zinc-300 font-medium transition-colors"
+              >
+                {isEs ? 'Centro de Confianza' : 'Trust Center'}
               </Link>
               <Link
                 href={isEnRoute ? '/en/privacy' : '/privacidad'}

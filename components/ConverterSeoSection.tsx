@@ -146,6 +146,10 @@ export default function ConverterSeoSection({
     setOpenFaqIndex(openFaqIndex === idx ? null : idx);
   };
 
+  if (isSolution) {
+    return null;
+  }
+
   return (
     <section className="w-full mt-24 mb-16 font-mono text-white flex flex-col items-center">
       {/* JSON-LD Scripts (solo en página de herramienta; las soluciones ya inyectan sus propios esquemas) */}
@@ -289,12 +293,14 @@ export default function ConverterSeoSection({
           </div>
           <div className="space-y-1">
             <h3 className="text-sm font-bold font-sans text-white">
-              {isEs ? 'Privacidad y Seguridad Garantizada' : 'Guaranteed Privacy & Security'}
+              {isEs
+                ? 'Privacidad Local en RAM y Transparencia de Arquitectura'
+                : 'In-Browser RAM Privacy & Transparent Architecture'}
             </h3>
             <p className="text-xs text-zinc-400 font-sans">
               {isEs
-                ? 'Tus archivos son procesados con cifrado SSL/TLS de 256 bits y se eliminan automáticamente de forma irreversible una vez finalizada la sesión.'
-                : 'Your files are processed with 256-bit SSL/TLS encryption and are automatically and irreversibly deleted once your session is finished.'}
+                ? 'Por defecto, tus archivos se procesan en la memoria RAM de tu navegador mediante WebAssembly y Web Workers sin salir de tu equipo. Si eliges un motor avanzado opcional en servidor para reconstrucción Office compleja, la transferencia va cifrada por TLS y se procesa de forma efímera sin almacenamiento permanente.'
+                : 'By default, your files are processed directly inside your browser RAM via WebAssembly and Web Workers without leaving your device. If you opt into an advanced server engine for complex Office layout reconstruction, files travel over TLS and are processed ephemerally with zero permanent storage.'}
             </p>
           </div>
         </div>

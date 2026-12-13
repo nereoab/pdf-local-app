@@ -35,9 +35,11 @@ for (const pf of pageFiles) {
   let rel = path
     .relative(appDir, pf)
     .replace(/\\/g, '/')
+    .replace(/(?:^|\/)\([^)]+\)/g, '')
+    .replace(/^\/+/, '')
     .replace(/\/page\.(tsx|ts|js)$/, '');
-  if (rel === 'page.tsx' || rel === 'page.ts' || rel === 'page.js') rel = '';
-  rel = '/' + rel;
+  if (rel === 'page.tsx' || rel === 'page.ts' || rel === 'page.js' || rel === '') rel = '';
+  rel = rel ? '/' + rel : '/';
   knownValidRoutes.add(rel);
 }
 
@@ -57,9 +59,11 @@ try {
   urls.forEach((u) => knownValidRoutes.add(u));
 } catch (e) {}
 
-// Read next.config.ts redirects to know which legacy paths are safely redirected
-const nextConfigContent = fs.readFileSync(path.resolve('next.config.ts'), 'utf-8');
-const redirectSources = [...nextConfigContent.matchAll(/source:\s*'([^']+)'/g)].map((m) => m[1]);
+// Read next.config.ts & lib/legacy-redirects.ts redirects to know which legacy paths are safely redirected
+const nextConfigContent =
+  fs.readFileSync(path.resolve('next.config.ts'), 'utf-8') +
+  '\n' +
+  fs.readFileSync(path.resolve('lib/legacy-redirects.ts'), 'utf-8');
 const redirectMap = new Map();
 const redirectMatches = [
   ...nextConfigContent.matchAll(/source:\s*'([^']+)',\s*destination:\s*'([^']+)'/g),
@@ -69,11 +73,13 @@ for (const m of redirectMatches) {
 }
 
 // Load long-tail registry slugs
-const longTailDir = path.resolve('lib/long-tail');
-const ltFiles = fs.readdirSync(longTailDir);
+const ltFiles = [
+  path.resolve('lib/long-tail-registry.ts'),
+  ...fs.readdirSync(path.resolve('lib/long-tail')).map((f) => path.resolve('lib/long-tail', f)),
+];
 const ltSlugs = new Set();
-for (const f of ltFiles) {
-  const c = fs.readFileSync(path.join(longTailDir, f), 'utf-8');
+for (const fp of ltFiles) {
+  const c = fs.readFileSync(fp, 'utf-8');
   const slugs = [...c.matchAll(/slug:\s*'([^']+)'/g)].map((m) => m[1]);
   slugs.forEach((s) => ltSlugs.add(s));
 }
@@ -90,7 +96,9 @@ console.log(`Configured 301 redirects in next.config.ts: ${redirectMap.size}`);
 const scanDirs = [path.resolve('app'), path.resolve('components'), path.resolve('lib')];
 let filesToScan = [];
 for (const d of scanDirs) {
-  filesToScan = filesToScan.concat(getFiles(d, ['.tsx', '.ts', '.js']));
+  filesToScan = filesToScan.concat(
+    getFiles(d, ['.tsx', '.ts', '.js']).filter((f) => !f.endsWith('legacy-redirects.ts')),
+  );
 }
 
 // Extraction patterns

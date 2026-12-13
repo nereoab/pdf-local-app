@@ -369,7 +369,6 @@ export const TOOLS_ROUTES: ToolRouteConfig[] = [
 // ── HUBS Y PÁGINAS ESTÁTICAS ─────────────────────────────────
 export const STATIC_ROUTES_MAP: Record<string, string> = {
   '/': '/en',
-  '/es': '/en',
   '/organizar': '/en/organize',
   '/optimizar': '/en/optimize',
   '/editar': '/en/edit',
@@ -380,6 +379,8 @@ export const STATIC_ROUTES_MAP: Record<string, string> = {
   '/contacto': '/en/contact',
   '/aviso-legal': '/en/legal-notice',
   '/dpa': '/en/dpa',
+  '/sobre-nosotros': '/en/about',
+  '/trust': '/en/trust',
 };
 
 // Mapeos rápidos para búsquedas O(1)
@@ -425,12 +426,12 @@ export function getUrlForLanguage(esPath: string, lang: 'es' | 'en' = 'es'): str
 export function getSpanishUrlForEnglish(enPath: string): string {
   const normalized = enPath.replace(/\/$/, '') || '/';
   if (normalized === '/en') {
-    return '/es';
+    return '/';
   }
   if (EN_TO_ES_MAP.has(normalized)) {
     return EN_TO_ES_MAP.get(normalized)!;
   }
-  return normalized.replace(/^\/en/, '') || '/es';
+  return normalized.replace(/^\/en/, '') || '/';
 }
 
 /**
@@ -453,5 +454,5 @@ export function getLanguageSwitchUrl(currentPath: string, targetLang: 'es' | 'en
   if (targetLang === 'en') {
     return getEnglishUrlForSpanish(esPath);
   }
-  return esPath === '/es' ? '/' : esPath;
+  return esPath;
 }

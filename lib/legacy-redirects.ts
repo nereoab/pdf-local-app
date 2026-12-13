@@ -9,7 +9,7 @@ export interface LegacyRedirectRule {
  * francés (/fr/*) y chino (/zh/*) hacia sus equivalentes canónicos en ES o EN.
  */
 export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
-  { source: '/pt', destination: '/es', permanent: true },
+  { source: '/pt', destination: '/', permanent: true },
   { source: '/pt/organizar', destination: '/organizar', permanent: true },
   { source: '/pt/otimizar', destination: '/optimizar', permanent: true },
   { source: '/pt/editar', destination: '/editar', permanent: true },
@@ -131,7 +131,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/comprimir-pdf-para-100kb',
-    destination: '/soluciones/comprimir-pdf-a-100kb',
+    destination: '/soluciones/comprimir-pdf-a-200kb',
     permanent: true,
   },
   {
@@ -151,32 +151,32 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/ocultar-dados-pessoais-pdf',
-    destination: '/soluciones/censurar-datos-personales-pdf',
+    destination: '/optimizar/censurar',
     permanent: true,
   },
   {
     source: '/pt/solutions/reparar-pdf-corrompido',
-    destination: '/soluciones/reparar-pdf-danado',
+    destination: '/optimizar/reparar',
     permanent: true,
   },
   {
     source: '/pt/solutions/editar-texto-pdf-sem-desconfigurar',
-    destination: '/soluciones/editar-texto-pdf-sin-desconfigurar',
+    destination: '/editar/texto',
     permanent: true,
   },
   {
     source: '/pt/solutions/assinar-pdf-sem-imprimir',
-    destination: '/soluciones/firmar-pdf-sin-imprimir',
+    destination: '/editar/firmar',
     permanent: true,
   },
   {
     source: '/pt/solutions/converter-pdf-para-word-editavel',
-    destination: '/soluciones/convertir-pdf-a-word-editable',
+    destination: '/convertir/pdf-word',
     permanent: true,
   },
   {
     source: '/pt/solutions/converter-tabela-pdf-para-excel',
-    destination: '/soluciones/convertir-tabla-pdf-a-excel',
+    destination: '/convertir/pdf-excel',
     permanent: true,
   },
   {
@@ -191,17 +191,17 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/juntar-pdf-pesado-sem-limite-de-tamanho',
-    destination: '/soluciones/unir-pdf-pesados-sin-limite',
+    destination: '/organizar/unir',
     permanent: true,
   },
   {
     source: '/pt/solutions/extrair-paginas-pdf-separadas',
-    destination: '/soluciones/extraer-paginas-pdf-separadas',
+    destination: '/organizar/dividir',
     permanent: true,
   },
   {
     source: '/pt/solutions/dividir-pdf-por-capitulos-e-intervalos',
-    destination: '/soluciones/dividir-pdf-por-capitulos-rangos',
+    destination: '/organizar/dividir',
     permanent: true,
   },
   {
@@ -211,7 +211,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/inverter-ordem-das-paginas-pdf',
-    destination: '/soluciones/invertir-orden-paginas-pdf',
+    destination: '/organizar/reordenar',
     permanent: true,
   },
   {
@@ -226,7 +226,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/recortar-todas-as-paginas-pdf',
-    destination: '/soluciones/recortar-todas-las-paginas-pdf',
+    destination: '/organizar/recortar',
     permanent: true,
   },
   {
@@ -241,52 +241,52 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/proteger-pdf-com-senha-sem-enviar-para-nuvem',
-    destination: '/soluciones/proteger-pdf-con-contrasena-sin-subir-a-nube',
+    destination: '/optimizar/proteger',
     permanent: true,
   },
   {
     source: '/pt/solutions/desbloquear-pdf-para-imprimir-ou-copiar',
-    destination: '/soluciones/desbloquear-pdf-para-imprimir-o-copiar',
+    destination: '/optimizar/desbloquear',
     permanent: true,
   },
   {
     source: '/pt/solutions/comparar-duas-versoes-de-contrato-pdf',
-    destination: '/soluciones/comparar-dos-versiones-contrato-pdf',
+    destination: '/optimizar/comparar',
     permanent: true,
   },
   {
     source: '/pt/solutions/bajarle-el-peso-a-un-pdf',
-    destination: '/soluciones/bajarle-el-peso-a-un-pdf',
+    destination: '/optimizar/comprimir',
     permanent: true,
   },
   {
     source: '/pt/solutions/comprimir-pdf-a-500kb',
-    destination: '/soluciones/comprimir-pdf-a-500kb',
+    destination: '/soluciones/comprimir-pdf-a-1mb',
     permanent: true,
   },
   {
     source: '/pt/solutions/converter-pdf-escaneado-para-texto-pesquisavel',
-    destination: '/soluciones/convertir-pdf-escaneado-a-texto-seleccionable',
+    destination: '/editar/ocr',
     permanent: true,
   },
   {
     source: '/pt/solutions/inserir-marca-dagua-rascunho-confidencial-pdf',
-    destination: '/soluciones/poner-marca-agua-borrador-confidencial',
+    destination: '/editar/marca-agua',
     permanent: true,
   },
   {
     source: '/pt/solutions/borrar-marca-de-agua-pdf-online',
-    destination: '/soluciones/borrar-marca-de-agua-pdf-online',
+    destination: '/editar/quitar-marca-agua',
     permanent: true,
   },
   {
     source: '/pt/solutions/foliar-expediente-judicial-pdf',
-    destination: '/soluciones/foliar-expediente-judicial-pdf',
+    destination: '/soluciones/foliar-expediente-judicial',
     permanent: true,
   },
   {
     source: '/pt/solutions/converter-docx-para-pdf-sem-alterar-fontes',
-    destination: '/soluciones/convertir-docx-a-pdf-sin-mover-fuentes',
+    destination: '/convertir/word-pdf',
     permanent: true,
   },
   {
@@ -296,22 +296,22 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/juntar-fotos-e-imagens-em-um-unico-pdf',
-    destination: '/soluciones/unir-fotos-e-imagenes-en-un-solo-pdf',
+    destination: '/convertir/jpg-pdf',
     permanent: true,
   },
   {
     source: '/pt/solutions/extrair-imagens-pdf-em-alta-resolucao',
-    destination: '/soluciones/extraer-imagenes-pdf-alta-resolucion',
+    destination: '/convertir/pdf-jpg',
     permanent: true,
   },
   {
     source: '/pt/solutions/converter-pdf-para-slides-powerpoint',
-    destination: '/soluciones/convertir-pdf-a-diapositivas-powerpoint',
+    destination: '/convertir/pdf-powerpoint',
     permanent: true,
   },
   {
     source: '/pt/solutions/salvar-apresentacao-powerpoint-como-pdf',
-    destination: '/soluciones/guardar-presentacion-powerpoint-a-pdf',
+    destination: '/convertir/powerpoint-pdf',
     permanent: true,
   },
   {
@@ -321,7 +321,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/converter-notas-txt-para-pdf-formatado',
-    destination: '/soluciones/convertir-notas-txt-a-pdf-formateado',
+    destination: '/convertir/texto-pdf',
     permanent: true,
   },
   {
@@ -331,7 +331,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/pt/solutions/salvar-pagina-web-ou-html-como-pdf',
-    destination: '/soluciones/guardar-pagina-web-o-codigo-html-en-pdf',
+    destination: '/convertir/html-pdf',
     permanent: true,
   },
   {
@@ -346,7 +346,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/compresser-pdf-a-100ko',
-    destination: '/en/solutions/compress-pdf-to-100kb',
+    destination: '/en/solutions/compress-pdf-to-200kb',
     permanent: true,
   },
   {
@@ -366,32 +366,32 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/caviarder-donnees-personnelles-pdf',
-    destination: '/en/solutions/redact-pdf-free-permanently',
+    destination: '/en/redact-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/reparer-pdf-endommage',
-    destination: '/en/solutions/repair-corrupted-pdf-file',
+    destination: '/en/repair-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/modifier-texte-pdf-sans-deformer',
-    destination: '/en/solutions/edit-pdf-text-without-formatting-loss',
+    destination: '/en/edit-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/signer-pdf-sans-imprimer',
-    destination: '/en/solutions/sign-pdf-online-without-printing',
+    destination: '/en/sign-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/convertir-pdf-en-word-modifiable',
-    destination: '/en/solutions/convert-pdf-to-editable-word-doc',
+    destination: '/en/pdf-to-word',
     permanent: true,
   },
   {
     source: '/fr/solutions/convertir-tableau-pdf-en-excel',
-    destination: '/en/solutions/extract-tables-from-pdf-to-excel',
+    destination: '/en/pdf-to-excel',
     permanent: true,
   },
   {
@@ -406,17 +406,17 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/unir-pdf-pesados-sin-limite',
-    destination: '/en/solutions/merge-large-pdf-files-without-limits',
+    destination: '/en/merge-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/extraire-pages-pdf-separees',
-    destination: '/en/solutions/extract-specific-pages-from-pdf',
+    destination: '/en/split-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/dividir-pdf-por-capitulos-rangos',
-    destination: '/en/solutions/split-pdf-by-sections-or-chapters',
+    destination: '/en/split-pdf',
     permanent: true,
   },
   {
@@ -426,7 +426,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/invertir-orden-paginas-pdf',
-    destination: '/en/solutions/reverse-pdf-page-order',
+    destination: '/en/reorder-pdf-pages',
     permanent: true,
   },
   {
@@ -441,7 +441,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/recadrer-toutes-pages-pdf',
-    destination: '/en/solutions/crop-all-pages-in-pdf-online',
+    destination: '/en/crop-pdf',
     permanent: true,
   },
   {
@@ -456,52 +456,52 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/proteger-pdf-con-contrasena-sin-subir-a-nube',
-    destination: '/en/solutions/encrypt-confidential-pdf-aes256-offline',
+    destination: '/en/protect-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/deverrouiller-pdf-pour-imprimer-ou-copier',
-    destination: '/en/solutions/unlock-pdf-print-copy-permissions',
+    destination: '/en/unlock-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/comparar-dos-versiones-contrato-pdf',
-    destination: '/en/solutions/compare-two-pdf-contract-versions',
+    destination: '/en/compare-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/reduire-taille-un-pdf',
-    destination: '/en/solutions/reduce-pdf-file-size-without-losing-quality',
+    destination: '/en/compress-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/compresser-pdf-a-500ko',
-    destination: '/en/solutions/compress-pdf-to-500kb',
+    destination: '/en/solutions/compress-pdf-to-1mb',
     permanent: true,
   },
   {
     source: '/fr/solutions/convertir-pdf-escaneado-a-texto-seleccionable',
-    destination: '/en/solutions/searchable-ocr-pdf-without-uploading',
+    destination: '/en/ocr-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/poner-marca-agua-borrador-confidencial',
-    destination: '/en/solutions/watermark-draft-confidential-pdf',
+    destination: '/en/watermark-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/effacer-filigrane-pdf-en-ligne',
-    destination: '/en/solutions/erase-watermark-from-pdf-online',
+    destination: '/en/remove-watermark',
     permanent: true,
   },
   {
     source: '/fr/solutions/folioter-dossier-judiciaire-pdf',
-    destination: '/en/solutions/bates-number-legal-documents-pdf',
+    destination: '/en/solutions/bates-numbering-legal-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/convertir-docx-a-pdf-sin-mover-fuentes',
-    destination: '/en/solutions/convert-word-to-pdf-exact-formatting',
+    destination: '/en/word-to-pdf',
     permanent: true,
   },
   {
@@ -511,22 +511,22 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/unir-fotos-e-imagenes-en-un-solo-pdf',
-    destination: '/en/solutions/combine-photos-receipts-into-one-pdf',
+    destination: '/en/jpg-to-pdf',
     permanent: true,
   },
   {
     source: '/fr/solutions/extraer-imagenes-pdf-alta-resolucion',
-    destination: '/en/solutions/convert-pdf-pages-to-high-res-jpg',
+    destination: '/en/pdf-to-jpg',
     permanent: true,
   },
   {
     source: '/fr/solutions/convertir-pdf-en-diapositives-powerpoint',
-    destination: '/en/solutions/convert-pdf-to-editable-powerpoint-slides',
+    destination: '/en/pdf-to-powerpoint',
     permanent: true,
   },
   {
     source: '/fr/solutions/guardar-presentacion-powerpoint-a-pdf',
-    destination: '/en/solutions/save-powerpoint-presentation-as-pdf',
+    destination: '/en/powerpoint-to-pdf',
     permanent: true,
   },
   {
@@ -536,7 +536,7 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/convertir-notas-txt-a-pdf-formateado',
-    destination: '/en/solutions/convert-txt-notes-to-formatted-pdf',
+    destination: '/en/txt-to-pdf',
     permanent: true,
   },
   {
@@ -546,9 +546,282 @@ export const LEGACY_PT_FR_ZH_REDIRECTS: LegacyRedirectRule[] = [
   },
   {
     source: '/fr/solutions/guardar-pagina-web-o-codigo-html-en-pdf',
-    destination: '/en/solutions/save-webpage-or-html-code-as-pdf',
+    destination: '/en/html-to-pdf',
     permanent: true,
   },
-  { source: '/pt/:path*', destination: '/es', permanent: true },
+  // ── Consolidación SEO 2026: /soluciones/* y /en/solutions/* redundantes -> canonical 301 ──
+  {
+    source: '/soluciones/comprimir-pdf-a-100kb',
+    destination: '/soluciones/comprimir-pdf-a-200kb',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/comprimir-pdf-a-500kb',
+    destination: '/soluciones/comprimir-pdf-a-1mb',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/foliar-expediente-judicial-pdf',
+    destination: '/soluciones/foliar-expediente-judicial',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/bajarle-el-peso-a-un-pdf',
+    destination: '/optimizar/comprimir',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/censurar-datos-personales-pdf',
+    destination: '/optimizar/censurar',
+    permanent: true,
+  },
+  { source: '/soluciones/reparar-pdf-danado', destination: '/optimizar/reparar', permanent: true },
+  {
+    source: '/soluciones/proteger-pdf-con-contrasena-sin-subir-a-nube',
+    destination: '/optimizar/proteger',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/desbloquear-pdf-para-imprimir-o-copiar',
+    destination: '/optimizar/desbloquear',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/comparar-dos-versiones-contrato-pdf',
+    destination: '/optimizar/comparar',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/editar-texto-pdf-sin-desconfigurar',
+    destination: '/editar/texto',
+    permanent: true,
+  },
+  { source: '/soluciones/firmar-pdf-sin-imprimir', destination: '/editar/firmar', permanent: true },
+  {
+    source: '/soluciones/convertir-pdf-escaneado-a-texto-seleccionable',
+    destination: '/editar/ocr',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/poner-marca-agua-borrador-confidencial',
+    destination: '/editar/marca-agua',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/borrar-marca-de-agua-pdf-online',
+    destination: '/editar/quitar-marca-agua',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/unir-pdf-pesados-sin-limite',
+    destination: '/organizar/unir',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/extraer-paginas-pdf-separadas',
+    destination: '/organizar/dividir',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/dividir-pdf-por-capitulos-rangos',
+    destination: '/organizar/dividir',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/invertir-orden-paginas-pdf',
+    destination: '/organizar/reordenar',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/recortar-todas-las-paginas-pdf',
+    destination: '/organizar/recortar',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/convertir-pdf-a-word-editable',
+    destination: '/convertir/pdf-word',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/convertir-tabla-pdf-a-excel',
+    destination: '/convertir/pdf-excel',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/convertir-docx-a-pdf-sin-mover-fuentes',
+    destination: '/convertir/word-pdf',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/unir-fotos-e-imagenes-en-un-solo-pdf',
+    destination: '/convertir/jpg-pdf',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/extraer-imagenes-pdf-alta-resolucion',
+    destination: '/convertir/pdf-jpg',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/convertir-pdf-a-diapositivas-powerpoint',
+    destination: '/convertir/pdf-powerpoint',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/guardar-presentacion-powerpoint-a-pdf',
+    destination: '/convertir/powerpoint-pdf',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/convertir-notas-txt-a-pdf-formateado',
+    destination: '/convertir/texto-pdf',
+    permanent: true,
+  },
+  {
+    source: '/soluciones/guardar-pagina-web-o-codigo-html-en-pdf',
+    destination: '/convertir/html-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/compress-pdf-to-100kb',
+    destination: '/en/solutions/compress-pdf-to-200kb',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/compress-pdf-to-500kb',
+    destination: '/en/solutions/compress-pdf-to-1mb',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/bates-number-legal-documents-pdf',
+    destination: '/en/solutions/bates-numbering-legal-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/reduce-pdf-file-size-without-losing-quality',
+    destination: '/en/compress-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/redact-pdf-free-permanently',
+    destination: '/en/redact-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/repair-corrupted-pdf-file',
+    destination: '/en/repair-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/encrypt-confidential-pdf-aes256-offline',
+    destination: '/en/protect-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/unlock-pdf-print-copy-permissions',
+    destination: '/en/unlock-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/compare-two-pdf-contract-versions',
+    destination: '/en/compare-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/edit-pdf-text-without-formatting-loss',
+    destination: '/en/edit-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/sign-pdf-online-without-printing',
+    destination: '/en/sign-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/searchable-ocr-pdf-without-uploading',
+    destination: '/en/ocr-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/watermark-draft-confidential-pdf',
+    destination: '/en/watermark-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/erase-watermark-from-pdf-online',
+    destination: '/en/remove-watermark',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/merge-large-pdf-files-without-limits',
+    destination: '/en/merge-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/extract-specific-pages-from-pdf',
+    destination: '/en/split-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/split-pdf-by-sections-or-chapters',
+    destination: '/en/split-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/reverse-pdf-page-order',
+    destination: '/en/reorder-pdf-pages',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/crop-all-pages-in-pdf-online',
+    destination: '/en/crop-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/convert-pdf-to-editable-word-doc',
+    destination: '/en/pdf-to-word',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/extract-tables-from-pdf-to-excel',
+    destination: '/en/pdf-to-excel',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/convert-word-to-pdf-exact-formatting',
+    destination: '/en/word-to-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/combine-photos-receipts-into-one-pdf',
+    destination: '/en/jpg-to-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/convert-pdf-pages-to-high-res-jpg',
+    destination: '/en/pdf-to-jpg',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/convert-pdf-to-editable-powerpoint-slides',
+    destination: '/en/pdf-to-powerpoint',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/save-powerpoint-presentation-as-pdf',
+    destination: '/en/powerpoint-to-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/convert-txt-notes-to-formatted-pdf',
+    destination: '/en/txt-to-pdf',
+    permanent: true,
+  },
+  {
+    source: '/en/solutions/save-webpage-or-html-code-as-pdf',
+    destination: '/en/html-to-pdf',
+    permanent: true,
+  },
+  { source: '/pt/:path*', destination: '/', permanent: true },
   { source: '/fr/:path*', destination: '/en', permanent: true },
 ];

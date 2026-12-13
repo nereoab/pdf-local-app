@@ -1,11 +1,11 @@
 'use client';
 
-import EditarTextoPage from '@/app/editar/texto/page';
-import QuitarMarcaAguaPage from '@/app/editar/quitar-marca-agua/page';
-import OcrPage from '@/app/editar/ocr/page';
-import MarcaAguaPage from '@/app/editar/marca-agua/page';
-import FoliarPage from '@/app/editar/foliar/page';
-import FirmarPdfPage from '@/app/editar/firmar/page';
+import EditarTextoPage from '@/app/(es)/editar/texto/page';
+import QuitarMarcaAguaPage from '@/app/(es)/editar/quitar-marca-agua/page';
+import OcrPage from '@/app/(es)/editar/ocr/page';
+import MarcaAguaPage from '@/app/(es)/editar/marca-agua/page';
+import FoliarPage from '@/app/(es)/editar/foliar/page';
+import FirmarPdfPage from '@/app/(es)/editar/firmar/page';
 
 export default function EditarToolClient({ toolKey }: { toolKey: string }) {
   switch (toolKey) {
